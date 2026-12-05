@@ -1,0 +1,1 @@
+{"description":"直通 — ブラウザ同士で直接つながるチャットとファイル転送 (WebRTC P2P)","devDependencies":{"wrangler":"^4.0.0"},"name":"direct","private":true,"scripts":{"deploy":"wrangler deploy","dev":"wrangler dev"},"type":"module","version":"1.0.0"}

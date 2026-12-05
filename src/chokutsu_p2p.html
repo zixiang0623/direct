@@ -1,0 +1,909 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>直通 | ブラウザ同士で直接つながるチャットとファイル転送</title>
+<style>
+/* 直通 / WebRTC P2P。アイコン: Lucide (ISC License) */
+:root {
+  --bg: oklch(0.985 0.004 95);
+  --surface: oklch(1 0 0);
+  --glass: oklch(1 0 0 / 0.74);
+  --line: oklch(0.915 0.006 95);
+  --line-strong: oklch(0.84 0.008 95);
+  --seg: oklch(0.945 0.006 95);
+  --ink: oklch(0.23 0.015 260);
+  --muted: oklch(0.5 0.015 260);
+  --accent: oklch(0.5 0.115 165);
+  --accent-hover: oklch(0.45 0.115 165);
+  --accent-ink: oklch(1 0 0);
+  --accent-soft: oklch(0.96 0.03 165);
+  --danger: oklch(0.52 0.19 27);
+  --danger-soft: oklch(0.965 0.025 27);
+  --focus: oklch(0.6 0.14 165);
+  --shadow-s: 0 1px 2px oklch(0.2 0.02 260 / 0.1);
+  --overlay: oklch(0.98 0.01 165 / 0.82);
+  --font-sans: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", "Meiryo", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  --r-s: 10px;
+  --r-m: 14px;
+  --r-l: 22px;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: oklch(0.19 0.01 260);
+    --surface: oklch(0.235 0.012 260);
+    --glass: oklch(0.235 0.012 260 / 0.74);
+    --line: oklch(0.3 0.012 260);
+    --line-strong: oklch(0.38 0.014 260);
+    --seg: oklch(0.27 0.012 260);
+    --ink: oklch(0.95 0.005 95);
+    --muted: oklch(0.7 0.012 260);
+    --accent: oklch(0.58 0.12 165);
+    --accent-hover: oklch(0.63 0.12 165);
+    --accent-ink: oklch(0.14 0.02 165);
+    --accent-soft: oklch(0.29 0.04 165);
+    --danger: oklch(0.72 0.15 27);
+    --danger-soft: oklch(0.28 0.05 27);
+    --focus: oklch(0.72 0.13 165);
+    --shadow-s: 0 1px 2px oklch(0 0 0 / 0.4);
+    --overlay: oklch(0.19 0.02 165 / 0.85);
+  }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body { overflow-x: clip; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.65;
+  -webkit-font-smoothing: antialiased;
+}
+[hidden] { display: none !important; }
+button, textarea, input { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+.icon { width: 1.15em; height: 1.15em; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---------- ボタン ---------- */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem;
+  min-height: 40px; padding: 0 16px;
+  border: 1px solid var(--line-strong); border-radius: var(--r-s);
+  background: var(--surface); color: var(--ink);
+  font-size: 0.9375rem; font-weight: 500; line-height: 1; text-decoration: none; white-space: nowrap;
+  cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent;
+  transition: transform 120ms var(--ease), background-color 140ms, border-color 140ms, color 140ms, opacity 140ms;
+}
+.btn:hover { background: var(--seg); }
+.btn:active { transform: scale(0.97); }
+.btn:disabled, .btn[aria-disabled="true"] { opacity: 0.4; cursor: not-allowed; transform: none; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+.btn.quiet { border-color: transparent; background: transparent; color: var(--muted); }
+.btn.quiet:hover { background: var(--seg); color: var(--ink); }
+.btn.square { width: 40px; padding: 0; }
+.btn.done { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.btn[aria-busy="true"] { cursor: progress; }
+
+/* ---------- 接続画面 ---------- */
+#view-connect { max-width: 680px; margin: 0 auto; padding: max(28px, env(safe-area-inset-top)) 20px max(40px, env(safe-area-inset-bottom)); }
+.brand { display: flex; align-items: baseline; gap: 0.75rem; flex-wrap: wrap; }
+h1 { margin: 0; font-size: 2rem; line-height: 1.2; letter-spacing: -0.02em; font-weight: 700; }
+.lead { margin: 0.35rem 0 0; color: var(--muted); }
+
+.link-fig { margin: 28px 0 22px; }
+.link-fig svg { display: block; width: 100%; max-width: 420px; height: auto; overflow: visible; }
+.node { fill: var(--surface); stroke: var(--line-strong); stroke-width: 2; transition: stroke 300ms; }
+.link-line { fill: none; stroke: var(--line-strong); stroke-width: 2; stroke-linecap: round; stroke-dasharray: 3 8; transition: stroke 300ms; }
+.node-label { fill: var(--muted); font-size: 12px; font-family: var(--font-sans); }
+.link-fig[data-state="idle"] .peer { stroke-dasharray: 3 4; }
+.link-fig[data-state="waiting"] .link-line { stroke: var(--muted); }
+.link-fig[data-state="working"] .link-line { stroke: var(--accent); animation: flow 600ms linear infinite; }
+.link-fig[data-state="working"] .node, .link-fig[data-state="linked"] .node { stroke: var(--accent); }
+.link-fig[data-state="linked"] .link-line { stroke: var(--accent); stroke-dasharray: none; }
+@keyframes flow { to { stroke-dashoffset: -22; } }
+
+.notice { display: flex; gap: 0.6rem; align-items: flex-start; margin: 0 0 18px; padding: 12px 14px; border-radius: var(--r-s); background: var(--danger-soft); color: var(--danger); font-size: 0.9375rem; }
+.notice .icon { margin-top: 0.3em; }
+
+.tabs { display: inline-flex; padding: 4px; gap: 2px; border-radius: 13px; background: var(--seg); }
+.tab { border: 0; background: transparent; padding: 7px 20px; border-radius: 10px; color: var(--muted); font-weight: 500; cursor: pointer; transition: background-color 160ms, color 160ms, transform 120ms var(--ease); }
+.tab:active { transform: scale(0.97); }
+.tab[aria-selected="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-s); }
+
+.steps { list-style: none; margin: 18px 0 0; padding: 0; border-top: 1px solid var(--line); }
+.step { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 0 12px; padding: 20px 0; border-bottom: 1px solid var(--line); transition: opacity 200ms; }
+.step[data-locked="true"] { opacity: 0.45; pointer-events: none; }
+.step-no { display: grid; place-items: center; width: 26px; height: 26px; margin-top: 1px; border-radius: 50%; background: var(--seg); color: var(--muted); font-size: 0.8125rem; font-weight: 600; transition: background-color 200ms, color 200ms; }
+.step[data-done="true"] .step-no { background: var(--accent); color: var(--accent-ink); }
+.step h2 { margin: 0 0 4px; font-size: 1rem; font-weight: 600; }
+.step p { margin: 0 0 12px; color: var(--muted); font-size: 0.875rem; }
+.code {
+  display: block; width: 100%; min-height: 96px; margin: 0 0 10px; padding: 10px 12px;
+  border: 1px solid var(--line-strong); border-radius: var(--r-s); background: var(--surface);
+  font-family: var(--font-mono); font-size: 0.75rem; line-height: 1.5; word-break: break-all; resize: vertical;
+  transition: border-color 140ms;
+}
+.code:read-only { background: var(--bg); }
+.code::placeholder { color: var(--muted); opacity: 0.8; }
+.code[aria-invalid="true"] { border-color: var(--danger); }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.err { margin: 10px 0 0; color: var(--danger); font-size: 0.875rem; }
+.foot { margin: 24px 0 0; color: var(--muted); font-size: 0.8125rem; max-width: 52ch; }
+
+/* ---------- チャット画面 ---------- */
+#view-chat { display: flex; flex-direction: column; height: 100dvh; max-width: 780px; margin: 0 auto; position: relative; }
+.chat-head {
+  display: flex; align-items: center; gap: 12px; padding: max(12px, env(safe-area-inset-top)) 16px 12px;
+  background: var(--glass); -webkit-backdrop-filter: saturate(1.6) blur(18px); backdrop-filter: saturate(1.6) blur(18px);
+  border-bottom: 1px solid var(--line); z-index: 2;
+}
+.head-main { flex: 1; min-width: 0; }
+.head-title { display: flex; align-items: center; gap: 0.45rem; font-weight: 600; }
+.head-title .icon { color: var(--accent); }
+.head-title[data-warn="true"] .icon { color: var(--danger); }
+.head-sub { color: var(--muted); font-size: 0.8125rem; display: flex; flex-wrap: wrap; gap: 0 14px; }
+
+.log { flex: 1; overflow-y: auto; overflow-x: clip; padding: 18px 16px 8px; display: flex; flex-direction: column; gap: 10px; overscroll-behavior: contain; scroll-behavior: auto; }
+.empty { margin: auto; text-align: center; color: var(--muted); max-width: 30ch; font-size: 0.9375rem; }
+.row { display: flex; flex-direction: column; gap: 2px; max-width: min(82%, 34rem); min-width: 0; }
+.row.me { align-self: flex-end; align-items: flex-end; }
+.row.them { align-self: flex-start; align-items: flex-start; }
+.sys { align-self: center; color: var(--muted); font-size: 0.8125rem; text-align: center; }
+.stamp { color: var(--muted); font-size: 0.6875rem; padding: 0 6px; }
+.bubble { padding: 8px 14px; border-radius: 19px; white-space: pre-wrap; overflow-wrap: anywhere; word-break: normal; max-width: 100%; }
+.me .bubble { background: var(--accent); color: var(--accent-ink); border-bottom-right-radius: 6px; }
+.them .bubble { background: var(--surface); border: 1px solid var(--line); border-bottom-left-radius: 6px; }
+.bubble a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+
+.file { width: min(320px, 100%); background: var(--surface); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+.thumb { display: block; width: 100%; max-height: 240px; object-fit: cover; background: var(--seg); }
+.file-body { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 14px; }
+.file-ico { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 11px; background: var(--accent-soft); color: var(--accent); }
+.file-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-meta { display: flex; flex-wrap: wrap; gap: 0 12px; color: var(--muted); font-size: 0.8125rem; }
+.bar { height: 4px; margin-top: 6px; border-radius: 2px; background: var(--seg); overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--accent); transform-origin: left center; transform: scaleX(0); }
+.file[data-state="done"] .bar, .file[data-state="failed"] .bar { display: none; }
+.file[data-state="failed"] .file-state { color: var(--danger); }
+.file .btn { min-height: 34px; padding: 0 12px; font-size: 0.875rem; }
+
+.composer { display: flex; align-items: flex-end; gap: 8px; padding: 10px 14px max(12px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--glass); -webkit-backdrop-filter: saturate(1.6) blur(18px); backdrop-filter: saturate(1.6) blur(18px); }
+.composer textarea { flex: 1; min-width: 0; max-height: 140px; min-height: 40px; padding: 9px 14px; border: 1px solid var(--line-strong); border-radius: 20px; background: var(--surface); resize: none; line-height: 1.5; transition: border-color 140ms; }
+.composer textarea:focus-visible { outline-offset: 0; border-color: var(--focus); }
+.composer .btn.square { border-radius: 50%; }
+
+.drop { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; background: var(--overlay); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); border: 2px dashed var(--accent); border-radius: var(--r-l); margin: 8px; font-size: 1.125rem; font-weight: 600; color: var(--accent); pointer-events: none; }
+.drop div { display: flex; align-items: center; gap: 0.6rem; }
+
+.noscript { max-width: 36ch; margin: 20vh auto; padding: 0 20px; }
+
+@media (max-width: 480px) {
+  h1 { font-size: 1.65rem; }
+  .row { max-width: 90%; }
+  .step { grid-template-columns: 26px minmax(0, 1fr); gap: 0 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-paste" viewBox="0 0 24 24"><path d="M15 2H9a1 1 0 0 0-1 1v2c0 .6.4 1 1 1h6c.6 0 1-.4 1-1V3c0-.6-.4-1-1-1Z"/><path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/><path d="M16 4h2a2 2 0 0 1 2 2v2"/><path d="M21 14H11"/><path d="m15 10-4 4 4 4"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/></symbol>
+  <symbol id="i-clip" viewBox="0 0 24 24"><path d="m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></symbol>
+  <symbol id="i-unplug" viewBox="0 0 24 24"><path d="m19 5 3-3"/><path d="m2 22 3-3"/><path d="M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4Z"/><path d="M7.5 13.5 10 11"/><path d="M10.5 16.5 13 14"/><path d="m12 6 6 6 2.3-2.3a2.4 2.4 0 0 0 0-3.4l-2.4-2.4a2.4 2.4 0 0 0-3.4 0Z"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m17 8-5-5-5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></symbol>
+</svg>
+
+<noscript><p class="noscript">このアプリはJavaScriptが必要です。ブラウザの設定で有効にしてください。</p></noscript>
+
+<!-- ============ 接続画面 ============ -->
+<main id="view-connect">
+  <header>
+    <div class="brand"><h1>直通</h1></div>
+    <p class="lead">サーバーを通さず、2台のブラウザを直接つないでチャットとファイルを送り合います。</p>
+  </header>
+
+  <div class="link-fig" id="fig" data-state="idle">
+    <svg viewBox="0 0 320 62" role="img" aria-label="あなたと相手の接続状態">
+      <line class="link-line" x1="46" y1="22" x2="274" y2="22"/>
+      <circle class="node" cx="32" cy="22" r="13"/>
+      <circle class="node peer" cx="288" cy="22" r="13"/>
+      <text class="node-label" x="32" y="58" text-anchor="middle">あなた</text>
+      <text class="node-label" x="288" y="58" text-anchor="middle">相手</text>
+    </svg>
+  </div>
+
+  <div class="notice" id="notice" role="alert" hidden>
+    <svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg><span id="notice-text"></span>
+  </div>
+
+  <div class="tabs" role="tablist" aria-label="接続の方法">
+    <button class="tab" role="tab" id="tab-host" aria-controls="panel-host" aria-selected="true">招待する</button>
+    <button class="tab" role="tab" id="tab-guest" aria-controls="panel-guest" aria-selected="false" tabindex="-1">参加する</button>
+  </div>
+
+  <!-- 招待する側 -->
+  <section id="panel-host" role="tabpanel" aria-labelledby="tab-host">
+    <ol class="steps">
+      <li class="step" id="h-step1">
+        <span class="step-no">1</span>
+        <div>
+          <h2>招待コードを作って相手に送る</h2>
+          <p>メールやメッセージアプリなど、送れるものなら何でも使えます。</p>
+          <textarea class="code" id="h-offer" readonly rows="4" aria-label="招待コード" placeholder="ここに招待コードが表示されます" hidden></textarea>
+          <div class="actions">
+            <button class="btn primary" id="h-create" type="button">コードを作る</button>
+            <button class="btn" id="h-copy" type="button" hidden><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg><span>コピー</span></button>
+          </div>
+          <p class="err" id="h-err1" role="alert" hidden></p>
+        </div>
+      </li>
+      <li class="step" id="h-step2" data-locked="true">
+        <span class="step-no">2</span>
+        <div>
+          <h2>相手から届いた応答コードを貼る</h2>
+          <p>貼り付けて「接続する」を押すと、つながります。</p>
+          <textarea class="code" id="h-answer" rows="4" aria-label="応答コード" placeholder="相手の応答コードを貼り付け" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
+          <div class="actions">
+            <button class="btn" id="h-paste" type="button"><svg class="icon" aria-hidden="true"><use href="#i-paste"/></svg><span>貼り付け</span></button>
+            <button class="btn primary" id="h-connect" type="button" disabled>接続する</button>
+          </div>
+          <p class="err" id="h-err2" role="alert" hidden></p>
+        </div>
+      </li>
+    </ol>
+  </section>
+
+  <!-- 参加する側 -->
+  <section id="panel-guest" role="tabpanel" aria-labelledby="tab-guest" hidden>
+    <ol class="steps">
+      <li class="step" id="g-step1">
+        <span class="step-no">1</span>
+        <div>
+          <h2>相手から届いた招待コードを貼る</h2>
+          <p>貼り付けて「応答コードを作る」を押してください。</p>
+          <textarea class="code" id="g-offer" rows="4" aria-label="招待コード" placeholder="相手の招待コードを貼り付け" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
+          <div class="actions">
+            <button class="btn" id="g-paste" type="button"><svg class="icon" aria-hidden="true"><use href="#i-paste"/></svg><span>貼り付け</span></button>
+            <button class="btn primary" id="g-create" type="button" disabled>応答コードを作る</button>
+          </div>
+          <p class="err" id="g-err1" role="alert" hidden></p>
+        </div>
+      </li>
+      <li class="step" id="g-step2" data-locked="true">
+        <span class="step-no">2</span>
+        <div>
+          <h2>応答コードを相手に送り返す</h2>
+          <p>相手がこのコードを貼って「接続する」を押すと、自動でつながります。</p>
+          <textarea class="code" id="g-answer" readonly rows="4" aria-label="応答コード" placeholder="ここに応答コードが表示されます"></textarea>
+          <div class="actions">
+            <button class="btn" id="g-copy" type="button" disabled><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg><span>コピー</span></button>
+          </div>
+        </div>
+      </li>
+    </ol>
+  </section>
+
+  <p class="foot">コードにはIPアドレスが含まれます。信頼できる相手にだけ送ってください。通信は暗号化され、データはサーバーに保存されません。会社などの厳しいネットワークでは、つながらないことがあります。</p>
+</main>
+
+<!-- ============ チャット画面 ============ -->
+<section id="view-chat" hidden>
+  <header class="chat-head">
+    <div class="head-main">
+      <div class="head-title" id="head-title"><svg class="icon" aria-hidden="true"><use href="#i-link"/></svg><span id="head-status">接続中</span></div>
+      <div class="head-sub"><span id="head-route"></span><span id="head-rtt"></span></div>
+    </div>
+    <button class="btn quiet" id="disconnect" type="button"><svg class="icon" aria-hidden="true"><use href="#i-unplug"/></svg><span>切断</span></button>
+  </header>
+
+  <div class="log" id="log" role="log" aria-live="polite" aria-label="メッセージ">
+    <p class="empty" id="empty">つながりました。メッセージを書くか、ファイルをここにドロップしてください。</p>
+  </div>
+
+  <form class="composer" id="composer" autocomplete="off">
+    <input type="file" id="file-input" multiple hidden>
+    <button class="btn square" id="attach" type="button" aria-label="ファイルを送る"><svg class="icon" aria-hidden="true"><use href="#i-clip"/></svg></button>
+    <textarea id="input" rows="1" placeholder="メッセージ" aria-label="メッセージ" enterkeyhint="send"></textarea>
+    <button class="btn primary square" id="send" type="submit" aria-label="送信" disabled><svg class="icon" aria-hidden="true"><use href="#i-send"/></svg></button>
+  </form>
+
+  <div class="drop" id="drop" hidden><div><svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg>ここにドロップして送信</div></div>
+</section>
+
+<script>
+(() => {
+'use strict';
+
+/* ================= 設定 ================= */
+const ICE_SERVERS = [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun1.l.google.com:19302' }
+];
+const CHUNK = 16 * 1024;            // 1パケット(相互運用の安全値)
+const READ_SLICE = 256 * 1024;      // ファイルを読む単位
+const HIGH_WATER = 4 * 1024 * 1024; // これを超えたら送信を一時停止
+const MAX_TEXT = 8000;
+const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ================= 小道具 ================= */
+const $ = (id) => document.getElementById(id);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const el = (tag, cls) => { const n = document.createElement(tag); if (cls) n.className = cls; return n; };
+const icon = (name) => {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  s.setAttribute('class', 'icon'); s.setAttribute('aria-hidden', 'true');
+  const u = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  u.setAttribute('href', '#i-' + name); s.appendChild(u); return s;
+};
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2));
+const fmtTime = (ts) => new Date(ts).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
+const fmtSize = (n) => {
+  if (n < 1024) return n + ' B';
+  const u = ['KB', 'MB', 'GB', 'TB']; let i = -1;
+  do { n /= 1024; i++; } while (n >= 1024 && i < u.length - 1);
+  return (n >= 100 ? n.toFixed(0) : n.toFixed(1)) + ' ' + u[i];
+};
+
+/* ================= コードの符号化(SDP → 短い文字列) ================= */
+const b64u = {
+  enc(bytes) {
+    let s = ''; const C = 0x8000;
+    for (let i = 0; i < bytes.length; i += C) s += String.fromCharCode.apply(null, bytes.subarray(i, i + C));
+    return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  },
+  dec(str) {
+    str = str.replace(/-/g, '+').replace(/_/g, '/');
+    while (str.length % 4) str += '=';
+    const bin = atob(str); const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+};
+async function pipe(bytes, stream) {
+  const w = stream.writable.getWriter(); w.write(bytes); w.close();
+  return new Uint8Array(await new Response(stream.readable).arrayBuffer());
+}
+async function encodeSignal(kind, sdp) {
+  const raw = new TextEncoder().encode(JSON.stringify({ k: kind, s: sdp }));
+  if (typeof CompressionStream === 'function') {
+    try { return 'CK1z.' + b64u.enc(await pipe(raw, new CompressionStream('deflate-raw'))); } catch (_) { /* 非圧縮へ */ }
+  }
+  return 'CK1r.' + b64u.enc(raw);
+}
+async function decodeSignal(text) {
+  const m = /CK1([zr])\.([A-Za-z0-9_-]+)/.exec(text.replace(/\s+/g, ''));
+  if (!m) throw new Error('format');
+  let bytes = b64u.dec(m[2]);
+  if (m[1] === 'z') {
+    if (typeof DecompressionStream !== 'function') throw new Error('unsupported');
+    bytes = await pipe(bytes, new DecompressionStream('deflate-raw'));
+  }
+  const obj = JSON.parse(new TextDecoder().decode(bytes));
+  if (!obj || typeof obj.s !== 'string' || (obj.k !== 'o' && obj.k !== 'a')) throw new Error('format');
+  return obj;
+}
+
+/* ================= セッション ================= */
+let pc = null, dc = null, role = null;
+let inChat = false, lostTimer = null, pingTimer = null, objectUrls = [];
+let sendQueue = [], pumping = false, incoming = null;
+let unread = 0;
+const baseTitle = document.title;
+
+const isOpen = () => dc && dc.readyState === 'open';
+const sendJSON = (o) => { if (isOpen()) dc.send(JSON.stringify(o)); };
+
+function gatherComplete(conn, timeout = 7000) {
+  return new Promise((res) => {
+    if (conn.iceGatheringState === 'complete') return res();
+    const done = () => { conn.removeEventListener('icegatheringstatechange', chk); clearTimeout(t); res(); };
+    const chk = () => { if (conn.iceGatheringState === 'complete') done(); };
+    const t = setTimeout(done, timeout);
+    conn.addEventListener('icegatheringstatechange', chk);
+  });
+}
+
+function teardown() {
+  clearTimeout(lostTimer); clearInterval(pingTimer);
+  lostTimer = pingTimer = null;
+  const oldDc = dc, oldPc = pc;
+  dc = null; pc = null; role = null; inChat = false;
+  if (oldDc) { oldDc.onopen = oldDc.onclose = oldDc.onmessage = oldDc.onerror = null; try { oldDc.close(); } catch (_) {} }
+  if (oldPc) { oldPc.onconnectionstatechange = null; oldPc.ondatachannel = null; try { oldPc.close(); } catch (_) {} }
+  sendQueue = []; pumping = false; incoming = null;
+  objectUrls.forEach((u) => URL.revokeObjectURL(u)); objectUrls = [];
+}
+
+function newPeer() {
+  const conn = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+  conn.onconnectionstatechange = () => onPeerState(conn);
+  return conn;
+}
+
+function onPeerState(conn) {
+  if (conn !== pc) return;
+  const s = conn.connectionState;
+  if (s === 'connected') {
+    clearTimeout(lostTimer); lostTimer = null;
+    setHead(true);
+  } else if (s === 'disconnected') {
+    if (inChat) { setHead(false, '接続が不安定です'); }
+    clearTimeout(lostTimer);
+    lostTimer = setTimeout(() => lost('接続が切れました。もう一度コードを交換してつなぎ直してください。'), 10000);
+  } else if (s === 'failed') {
+    lost(inChat ? '接続が切れました。もう一度コードを交換してつなぎ直してください。'
+                : 'つながりませんでした。ネットワークが厳しい可能性があります。別の回線で試すか、コードを作り直してください。');
+  } else if (s === 'closed' && inChat) {
+    lost('接続が閉じられました。');
+  }
+}
+
+function lost(reason) {
+  if (!pc && !dc) return;
+  teardown();
+  showConnect(reason);
+}
+
+/* ================= データチャネル ================= */
+function bindChannel(ch) {
+  ch.binaryType = 'arraybuffer';
+  ch.bufferedAmountLowThreshold = 1024 * 1024;
+  ch.onopen = () => { if (ch === dc) enterChat(); };
+  ch.onclose = () => { if (ch === dc && !pumpingGrace) lost(inChat ? '相手との接続が切れました。' : 'つながりませんでした。コードを作り直してください。'); };
+  ch.onmessage = (e) => {
+    if (ch !== dc) return;
+    if (typeof e.data === 'string') {
+      let m; try { m = JSON.parse(e.data); } catch (_) { return; }
+      onControl(m);
+    } else onChunk(e.data);
+  };
+}
+let pumpingGrace = false;
+
+function onControl(m) {
+  switch (m && m.k) {
+    case 'msg': if (typeof m.t === 'string') addMessage('them', m.t.slice(0, MAX_TEXT), Number(m.ts) || Date.now()); break;
+    case 'file': onFileStart(m); break;
+    case 'end': onFileEnd(m); break;
+    case 'ping': sendJSON({ k: 'pong', t: m.t }); break;
+    case 'pong': if (typeof m.t === 'number') setRtt(Math.max(1, Math.round(performance.now() - m.t))); break;
+    case 'bye': pumpingGrace = true; lost('相手が切断しました。'); pumpingGrace = false; break;
+  }
+}
+
+/* ================= 画面切り替え ================= */
+const fig = $('fig');
+function setFig(state) { fig.dataset.state = state; }
+
+function showConnect(noticeText) {
+  $('view-chat').hidden = true; $('view-connect').hidden = false;
+  document.title = baseTitle; unread = 0;
+  resetWizard();
+  const n = $('notice');
+  if (noticeText) { $('notice-text').textContent = noticeText; n.hidden = false; } else n.hidden = true;
+  window.scrollTo(0, 0);
+}
+
+async function enterChat() {
+  if (inChat) return;
+  inChat = true;
+  setFig('linked');
+  if (!REDUCED) await sleep(650);
+  if (!inChat) return;
+  $('view-connect').hidden = true; $('view-chat').hidden = false;
+  $('log').querySelectorAll('.row, .sys').forEach((n) => n.remove());
+  $('empty').hidden = false;
+  setHead(true);
+  describeRoute().then((t) => { if (t) $('head-route').textContent = t; else setTimeout(() => describeRoute().then((x) => { if (x) $('head-route').textContent = x; }), 1200); });
+  clearInterval(pingTimer);
+  pingTimer = setInterval(() => sendJSON({ k: 'ping', t: performance.now() }), 2500);
+  sendJSON({ k: 'ping', t: performance.now() });
+  $('input').focus({ preventScroll: true });
+}
+
+function setHead(ok, text) {
+  $('head-status').textContent = text || '接続中';
+  $('head-title').dataset.warn = ok ? 'false' : 'true';
+}
+function setRtt(ms) { $('head-rtt').textContent = '遅延 ' + ms + ' ms'; }
+
+async function describeRoute() {
+  try {
+    const stats = await pc.getStats(); const byId = {}; let pair = null;
+    stats.forEach((s) => { byId[s.id] = s; });
+    stats.forEach((s) => { if (s.type === 'transport' && s.selectedCandidatePairId) pair = byId[s.selectedCandidatePairId]; });
+    if (!pair) stats.forEach((s) => { if (s.type === 'candidate-pair' && (s.selected || (s.nominated && s.state === 'succeeded'))) pair = s; });
+    if (!pair) return null;
+    const l = byId[pair.localCandidateId], r = byId[pair.remoteCandidateId];
+    const lt = l && l.candidateType, rt = r && r.candidateType;
+    if (lt === 'relay' || rt === 'relay') return '中継サーバー経由';
+    if (lt === 'host' && rt === 'host') return '同じネットワーク内で直接接続';
+    return 'インターネット越しに直接接続';
+  } catch (_) { return null; }
+}
+
+/* ================= 接続ウィザード ================= */
+const tabs = { host: $('tab-host'), guest: $('tab-guest') };
+const panels = { host: $('panel-host'), guest: $('panel-guest') };
+function selectTab(which, focus) {
+  for (const k of Object.keys(tabs)) {
+    const on = k === which;
+    tabs[k].setAttribute('aria-selected', on); tabs[k].tabIndex = on ? 0 : -1; panels[k].hidden = !on;
+  }
+  if (focus) tabs[which].focus();
+}
+tabs.host.addEventListener('click', () => selectTab('host'));
+tabs.guest.addEventListener('click', () => selectTab('guest'));
+for (const k of Object.keys(tabs)) {
+  tabs[k].addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); selectTab(k === 'host' ? 'guest' : 'host', true); }
+  });
+}
+
+function showErr(id, text) { const p = $(id); p.textContent = text || ''; p.hidden = !text; }
+function lock(stepId, locked) { $(stepId).dataset.locked = locked; }
+function doneStep(stepId, done) { $(stepId).dataset.done = done; }
+
+function resetWizard() {
+  setFig('idle');
+  $('h-offer').value = ''; $('h-offer').hidden = true; $('h-copy').hidden = true;
+  $('h-create').textContent = 'コードを作る'; $('h-create').disabled = false; $('h-create').removeAttribute('aria-busy');
+  $('h-answer').value = ''; $('h-answer').removeAttribute('aria-invalid');
+  $('h-connect').disabled = true; lock('h-step2', true); doneStep('h-step1', false); doneStep('h-step2', false);
+  showErr('h-err1'); showErr('h-err2');
+  $('g-offer').value = ''; $('g-offer').removeAttribute('aria-invalid');
+  $('g-answer').value = ''; $('g-copy').disabled = true; $('g-create').disabled = true; $('g-create').textContent = '応答コードを作る';
+  $('g-create').removeAttribute('aria-busy');
+  lock('g-step2', true); doneStep('g-step1', false); doneStep('g-step2', false); showErr('g-err1');
+  setCopyLabel($('h-copy'), false); setCopyLabel($('g-copy'), false);
+}
+
+function explainError(e, expected) {
+  if (e && e.message === 'unsupported') return 'このブラウザは圧縮コードの展開に対応していません。最新のブラウザで開いてください。';
+  if (e && e.message === 'format') return 'コードを読み取れません。最後まで貼り付けられているか確認してください。';
+  return 'コードが正しくないか、期限が切れています。相手にコードを作り直してもらってください。';
+}
+
+/* コピー / 貼り付け */
+function setCopyLabel(btn, copied) {
+  const span = btn.querySelector('span'), use = btn.querySelector('use');
+  span.textContent = copied ? 'コピーしました' : 'コピー';
+  use.setAttribute('href', copied ? '#i-check' : '#i-copy');
+  btn.classList.toggle('done', copied);
+}
+async function copyFrom(area, btn) {
+  const text = area.value; if (!text) return;
+  let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; } catch (_) {
+    try { area.removeAttribute('readonly'); area.select(); area.setSelectionRange(0, text.length); ok = document.execCommand('copy'); area.setAttribute('readonly', ''); } catch (__) {}
+  }
+  if (ok) { setCopyLabel(btn, true); setTimeout(() => setCopyLabel(btn, false), 1800); }
+}
+async function pasteInto(area) {
+  try {
+    const t = await navigator.clipboard.readText();
+    area.value = t; area.dispatchEvent(new Event('input', { bubbles: true }));
+  } catch (_) { area.focus(); }
+}
+
+/* --- 招待する側 --- */
+$('h-create').addEventListener('click', async () => {
+  const btn = $('h-create');
+  showErr('h-err1'); btn.disabled = true; btn.setAttribute('aria-busy', 'true'); btn.textContent = '作成中…';
+  try {
+    teardown(); role = 'host';
+    pc = newPeer(); dc = pc.createDataChannel('chokutsu', { ordered: true }); bindChannel(dc);
+    await pc.setLocalDescription(await pc.createOffer());
+    await gatherComplete(pc);
+    const code = await encodeSignal('o', pc.localDescription.sdp);
+    $('h-offer').value = code; $('h-offer').hidden = false; $('h-copy').hidden = false;
+    doneStep('h-step1', true); lock('h-step2', false); setFig('waiting');
+    btn.textContent = 'コードを作り直す';
+  } catch (e) {
+    showErr('h-err1', 'コードを作れませんでした。ブラウザがWebRTCに対応しているか確認してください。');
+    btn.textContent = 'コードを作る';
+  } finally { btn.disabled = false; btn.removeAttribute('aria-busy'); }
+});
+$('h-copy').addEventListener('click', () => copyFrom($('h-offer'), $('h-copy')));
+$('h-paste').addEventListener('click', () => pasteInto($('h-answer')));
+$('h-answer').addEventListener('input', () => {
+  $('h-connect').disabled = !$('h-answer').value.trim();
+  $('h-answer').removeAttribute('aria-invalid'); showErr('h-err2');
+});
+$('h-connect').addEventListener('click', async () => {
+  const btn = $('h-connect');
+  showErr('h-err2'); btn.disabled = true; btn.setAttribute('aria-busy', 'true'); btn.textContent = '接続中…';
+  try {
+    const sig = await decodeSignal($('h-answer').value);
+    if (sig.k === 'o') throw Object.assign(new Error('kind'), { kind: 'offer' });
+    if (!pc || role !== 'host') throw Object.assign(new Error('kind'), { kind: 'nosession' });
+    setFig('working');
+    await pc.setRemoteDescription({ type: 'answer', sdp: sig.s });
+    doneStep('h-step2', true);
+    // 以降は onopen で画面が切り替わる。長引く場合はエラー表示
+    setTimeout(() => { if (pc && !inChat && role === 'host') { btn.textContent = '接続する'; btn.disabled = false; btn.removeAttribute('aria-busy'); showErr('h-err2', 'まだつながっていません。相手の応答コードが最新か確認してください。'); setFig('waiting'); } }, 25000);
+    return;
+  } catch (e) {
+    $('h-answer').setAttribute('aria-invalid', 'true'); setFig('waiting');
+    if (e.kind === 'offer') showErr('h-err2', 'これは招待コードです。相手が作った「応答コード」を貼ってください。');
+    else if (e.kind === 'nosession') showErr('h-err2', '先に手順1でコードを作ってください。');
+    else showErr('h-err2', explainError(e));
+  }
+  btn.textContent = '接続する'; btn.disabled = !$('h-answer').value.trim(); btn.removeAttribute('aria-busy');
+});
+
+/* --- 参加する側 --- */
+$('g-paste').addEventListener('click', () => pasteInto($('g-offer')));
+$('g-offer').addEventListener('input', () => {
+  $('g-create').disabled = !$('g-offer').value.trim();
+  $('g-offer').removeAttribute('aria-invalid'); showErr('g-err1');
+});
+$('g-create').addEventListener('click', async () => {
+  const btn = $('g-create');
+  showErr('g-err1'); btn.disabled = true; btn.setAttribute('aria-busy', 'true'); btn.textContent = '作成中…';
+  try {
+    const sig = await decodeSignal($('g-offer').value);
+    if (sig.k === 'a') throw Object.assign(new Error('kind'), { kind: 'answer' });
+    teardown(); role = 'guest';
+    pc = newPeer();
+    pc.ondatachannel = (e) => { dc = e.channel; bindChannel(dc); if (dc.readyState === 'open') enterChat(); };
+    await pc.setRemoteDescription({ type: 'offer', sdp: sig.s });
+    await pc.setLocalDescription(await pc.createAnswer());
+    await gatherComplete(pc);
+    $('g-answer').value = await encodeSignal('a', pc.localDescription.sdp);
+    $('g-copy').disabled = false; lock('g-step2', false); doneStep('g-step1', true); setFig('working');
+    btn.textContent = '応答コードを作り直す';
+  } catch (e) {
+    $('g-offer').setAttribute('aria-invalid', 'true'); setFig('idle');
+    if (e.kind === 'answer') showErr('g-err1', 'これは応答コードです。相手が作った「招待コード」を貼ってください。');
+    else showErr('g-err1', explainError(e));
+    btn.textContent = '応答コードを作る';
+  } finally { btn.disabled = !$('g-offer').value.trim(); btn.removeAttribute('aria-busy'); }
+});
+$('g-copy').addEventListener('click', () => copyFrom($('g-answer'), $('g-copy')));
+
+/* ================= チャット ================= */
+const log = $('log');
+function nearBottom() { return log.scrollHeight - log.scrollTop - log.clientHeight < 120; }
+function pushRow(node, mine) {
+  const stick = mine || nearBottom();
+  $('empty').hidden = true;
+  log.appendChild(node);
+  if (!REDUCED && node.animate) node.animate([{ opacity: 0, transform: 'translateY(6px) scale(0.98)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'cubic-bezier(0.2,0.8,0.2,1)' });
+  if (stick) log.scrollTop = log.scrollHeight;
+}
+function systemLine(text) { const p = el('div', 'sys'); p.textContent = text; pushRow(p, false); }
+
+function linkify(node, text) {
+  const re = /https?:\/\/[A-Za-z0-9\-._~:\/?#\[\]@!$&'()*+,;=%]+/g;
+  let last = 0, m;
+  while ((m = re.exec(text))) {
+    const url = m[0].replace(/[.,;:!?)\]]+$/, '');
+    if (m.index > last) node.append(text.slice(last, m.index));
+    const a = document.createElement('a'); a.href = url; a.textContent = url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+    node.append(a); last = m.index + url.length; re.lastIndex = last;
+  }
+  if (last < text.length) node.append(text.slice(last));
+}
+
+function addMessage(who, text, ts) {
+  const row = el('div', 'row ' + who);
+  const b = el('div', 'bubble'); linkify(b, text);
+  const t = el('time', 'stamp'); t.textContent = fmtTime(ts || Date.now());
+  row.append(b, t); pushRow(row, who === 'me');
+  if (who === 'them') notifyUnread();
+}
+function notifyUnread() {
+  if (document.hidden) { unread++; document.title = '(' + unread + ') ' + baseTitle; }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { unread = 0; document.title = baseTitle; } });
+
+const input = $('input'), sendBtn = $('send');
+function autosize() { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 140) + 'px'; sendBtn.disabled = !input.value.trim(); }
+input.addEventListener('input', autosize);
+input.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); $('composer').requestSubmit(); }
+});
+input.addEventListener('paste', (e) => {
+  const files = e.clipboardData && e.clipboardData.files;
+  if (files && files.length) { e.preventDefault(); queueFiles(Array.from(files)); }
+});
+$('composer').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const text = input.value.replace(/\s+$/, '');
+  if (!text || !isOpen()) return;
+  const body = text.slice(0, MAX_TEXT), ts = Date.now();
+  sendJSON({ k: 'msg', t: body, ts });
+  addMessage('me', body, ts);
+  input.value = ''; autosize(); input.focus();
+});
+$('attach').addEventListener('click', () => $('file-input').click());
+$('file-input').addEventListener('change', (e) => { queueFiles(Array.from(e.target.files)); e.target.value = ''; });
+
+$('disconnect').addEventListener('click', () => {
+  sendJSON({ k: 'bye' });
+  setTimeout(() => lost(''), 80);
+});
+
+/* ================= ファイル転送 ================= */
+function makeCard(who, meta, previewFile) {
+  const row = el('div', 'row ' + who);
+  const box = el('div', 'file'); box.dataset.state = 'queued';
+  let thumb = null;
+  const body = el('div', 'file-body');
+  const ico = el('span', 'file-ico'); ico.appendChild(icon('file'));
+  const main = el('div');
+  const nm = el('div', 'file-name'); nm.textContent = meta.name; nm.title = meta.name;
+  const info = el('div', 'file-meta');
+  const sz = el('span'); sz.textContent = fmtSize(meta.size);
+  const st = el('span', 'file-state');
+  info.append(sz, st);
+  const bar = el('div', 'bar'); bar.setAttribute('role', 'progressbar'); bar.setAttribute('aria-valuemin', '0'); bar.setAttribute('aria-valuemax', '100'); bar.setAttribute('aria-label', meta.name);
+  const fill = document.createElement('i'); bar.appendChild(fill);
+  main.append(nm, info, bar);
+  const act = el('div');
+  body.append(ico, main, act);
+  box.append(body);
+  const stamp = el('time', 'stamp'); stamp.textContent = fmtTime(Date.now());
+  row.append(box, stamp);
+
+  const isImg = /^image\//.test(meta.type || '') && meta.size <= 40 * 1024 * 1024;
+  function showThumb(src) {
+    if (!isImg || thumb) return;
+    thumb = el('img', 'thumb'); thumb.alt = meta.name; thumb.src = src; thumb.loading = 'lazy';
+    thumb.onerror = () => thumb.remove();
+    box.insertBefore(thumb, body);
+  }
+  if (previewFile && isImg) { const u = URL.createObjectURL(previewFile); objectUrls.push(u); showThumb(u); }
+
+  const api = {
+    row,
+    set(ratio, text) {
+      box.dataset.state = 'active';
+      const r = Math.max(0, Math.min(1, ratio));
+      fill.style.transform = 'scaleX(' + r + ')';
+      bar.setAttribute('aria-valuenow', String(Math.round(r * 100)));
+      st.textContent = text;
+    },
+    text(t) { st.textContent = t; },
+    finish(t) { box.dataset.state = 'done'; st.textContent = t; },
+    fail(t) { box.dataset.state = 'failed'; st.textContent = t; },
+    offer(blob) {
+      const u = URL.createObjectURL(blob); objectUrls.push(u);
+      const a = el('a', 'btn'); a.href = u; a.download = meta.name;
+      a.append(icon('download')); const s = el('span'); s.textContent = '保存'; a.append(s);
+      act.replaceChildren(a); showThumb(u);
+    }
+  };
+  pushRow(row, who === 'me');
+  return api;
+}
+
+function queueFiles(files) {
+  if (!isOpen()) return;
+  for (const f of files) {
+    if (!(f instanceof File)) continue;
+    const card = makeCard('me', { name: f.name, size: f.size, type: f.type }, f);
+    card.text('待機中');
+    sendQueue.push({ file: f, card });
+  }
+  pump();
+}
+async function pump() {
+  if (pumping) return; pumping = true;
+  try {
+    while (sendQueue.length && isOpen()) {
+      const job = sendQueue.shift();
+      try { await sendFile(job.file, job.card); }
+      catch (e) { job.card.fail('送信できませんでした'); }
+    }
+  } finally { pumping = false; }
+}
+async function waitDrain(limit) {
+  while (isOpen() && dc.bufferedAmount > limit) {
+    await new Promise((res) => {
+      const done = () => { dc && dc.removeEventListener('bufferedamountlow', done); clearTimeout(t); res(); };
+      const t = setTimeout(done, 120);
+      dc.addEventListener('bufferedamountlow', done);
+    });
+  }
+  if (!isOpen()) throw new Error('closed');
+}
+async function sendFile(file, card) {
+  const id = uid(), total = file.size, t0 = performance.now();
+  sendJSON({ k: 'file', id, name: file.name, size: total, type: file.type || 'application/octet-stream' });
+  let off = 0, lastUi = 0;
+  while (off < total) {
+    const end = Math.min(off + READ_SLICE, total);
+    const buf = await file.slice(off, end).arrayBuffer();
+    for (let p = 0; p < buf.byteLength; p += CHUNK) {
+      if (dc.bufferedAmount > HIGH_WATER) await waitDrain(HIGH_WATER / 2);
+      if (!isOpen()) throw new Error('closed');
+      dc.send(new Uint8Array(buf, p, Math.min(CHUNK, buf.byteLength - p)));
+    }
+    off = end;
+    const now = performance.now();
+    if (now - lastUi > 100) {
+      lastUi = now;
+      const sent = Math.max(0, off - dc.bufferedAmount);
+      const speed = sent / Math.max(0.001, (now - t0) / 1000);
+      card.set(sent / total, '送信中 ' + Math.floor((sent / total) * 100) + '% ' + fmtSize(speed) + '/s');
+    }
+  }
+  await waitDrain(0);
+  sendJSON({ k: 'end', id });
+  card.set(1, '送信中 100%');
+  await waitDrain(0);
+  card.finish('送信しました');
+}
+
+function onFileStart(m) {
+  const size = Number(m.size);
+  if (!Number.isFinite(size) || size < 0) return;
+  const meta = { name: String(m.name || 'file').slice(0, 200), size, type: String(m.type || '') };
+  const card = makeCard('them', meta, null);
+  notifyUnread();
+  incoming = { id: m.id, meta, chunks: [], got: 0, card, t0: performance.now(), lastUi: 0 };
+  card.set(0, '受信中 0%');
+}
+function onChunk(buf) {
+  const r = incoming; if (!r) return;
+  r.chunks.push(buf); r.got += buf.byteLength;
+  const now = performance.now();
+  if (now - r.lastUi > 100) {
+    r.lastUi = now;
+    const speed = r.got / Math.max(0.001, (now - r.t0) / 1000);
+    const ratio = r.meta.size ? r.got / r.meta.size : 1;
+    r.card.set(ratio, '受信中 ' + Math.floor(ratio * 100) + '% ' + fmtSize(speed) + '/s');
+  }
+}
+function onFileEnd(m) {
+  const r = incoming; if (!r || r.id !== m.id) return;
+  incoming = null;
+  if (r.got !== r.meta.size) { r.card.fail('サイズが一致しませんでした'); return; }
+  const blob = new Blob(r.chunks, { type: r.meta.type || 'application/octet-stream' });
+  r.card.finish('受信しました');
+  r.card.offer(blob);
+  log.scrollTop = nearBottom() ? log.scrollHeight : log.scrollTop;
+}
+
+/* ドラッグ&ドロップ */
+let dragDepth = 0;
+const hasFiles = (e) => e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files');
+window.addEventListener('dragenter', (e) => { if (!inChat || !hasFiles(e)) return; e.preventDefault(); dragDepth++; $('drop').hidden = false; });
+window.addEventListener('dragover', (e) => { if (inChat && hasFiles(e)) e.preventDefault(); });
+window.addEventListener('dragleave', (e) => { if (!inChat) return; dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) $('drop').hidden = true; });
+window.addEventListener('drop', (e) => {
+  if (!inChat || !hasFiles(e)) return;
+  e.preventDefault(); dragDepth = 0; $('drop').hidden = true;
+  queueFiles(Array.from(e.dataTransfer.files));
+});
+
+window.addEventListener('beforeunload', () => { try { sendJSON({ k: 'bye' }); } catch (_) {} });
+
+resetWizard();
+})();
+</script>
+</body>
+</html>

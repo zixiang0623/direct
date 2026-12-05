@@ -1,0 +1,1 @@
+{"$schema":"node_modules/wrangler/config-schema.json","compatibility_date":"2025-09-01","main":"src/worker.js","name":"direct","observability":{"enabled":true},"rules":[{"globs":["**/*.html"],"type":"Text"}]}
