@@ -1,0 +1,33 @@
+{
+  "name": "chokutsu",
+  "productName": "Chokutsu",
+  "version": "1.3.0",
+  "description": "8文字のペアリングコードで、ブラウザ同士を直接つないでチャットとファイルを送り合うP2Pソフト(画面共有・リモート操作つき)",
+  "main": "main.js",
+  "author": "darumin",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win portable --x64",
+    "dist:mac": "electron-builder --mac dmg --x64 --arm64"
+  },
+  "dependencies": {
+    "@jitsi/robotjs": "^0.6.24"
+  },
+  "devDependencies": {
+    "electron": "45.6.1",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "com.darumin.chokutsu",
+    "productName": "Chokutsu",
+    "directories": { "output": "dist" },
+    "files": ["main.js", "preload.js", "overlay.html", "overlay-preload.js", "index.html", "icon.png", "package.json"],
+    "asarUnpack": ["node_modules/@jitsi/robotjs/**"],
+    "npmRebuild": false,
+    "win": { "target": [{ "target": "portable", "arch": ["x64"] }], "icon": "icon.png" },
+    "portable": { "artifactName": "Chokutsu-${version}-portable.exe" },
+    "mac": { "category": "public.app-category.productivity", "icon": "icon.png", "target": [{ "target": "dmg", "arch": ["x64", "arm64"] }], "identity": null },
+    "dmg": { "artifactName": "Chokutsu-${version}-${arch}.dmg" }
+  }
+}

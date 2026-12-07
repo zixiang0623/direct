@@ -1,2 +1,4 @@
 node_modules/
 .wrangler/
+App/node_modules/
+App/dist/

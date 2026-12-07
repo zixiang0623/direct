@@ -1,0 +1,1443 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#fcfcfa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1a1d22" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="color-scheme" content="light dark">
+<title>直通 | ブラウザ同士で直接つながるチャットとファイル転送</title>
+<style>
+/* 直通 / WebRTC P2P。アイコン: Lucide (ISC License) */
+:root {
+  --bg: oklch(0.985 0.004 95);
+  --surface: oklch(1 0 0);
+  --glass: oklch(1 0 0 / 0.74);
+  --line: oklch(0.915 0.006 95);
+  --line-strong: oklch(0.84 0.008 95);
+  --seg: oklch(0.945 0.006 95);
+  --ink: oklch(0.23 0.015 260);
+  --muted: oklch(0.5 0.015 260);
+  --accent: oklch(0.5 0.115 165);
+  --accent-hover: oklch(0.45 0.115 165);
+  --accent-ink: oklch(1 0 0);
+  --accent-soft: oklch(0.96 0.03 165);
+  --danger: oklch(0.52 0.19 27);
+  --danger-soft: oklch(0.965 0.025 27);
+  --focus: oklch(0.6 0.14 165);
+  --shadow-s: 0 1px 2px oklch(0.2 0.02 260 / 0.1);
+  --overlay: oklch(0.98 0.01 165 / 0.82);
+  --stage: oklch(0.15 0.01 260);
+  --scrim: oklch(0.2 0.02 260 / 0.42);
+  --font-sans: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", "Meiryo", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  --r-s: 10px;
+  --r-m: 14px;
+  --r-l: 22px;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: oklch(0.19 0.01 260);
+    --surface: oklch(0.235 0.012 260);
+    --glass: oklch(0.235 0.012 260 / 0.74);
+    --line: oklch(0.3 0.012 260);
+    --line-strong: oklch(0.38 0.014 260);
+    --seg: oklch(0.27 0.012 260);
+    --ink: oklch(0.95 0.005 95);
+    --muted: oklch(0.7 0.012 260);
+    --accent: oklch(0.58 0.12 165);
+    --accent-hover: oklch(0.63 0.12 165);
+    --accent-ink: oklch(0.14 0.02 165);
+    --accent-soft: oklch(0.29 0.04 165);
+    --danger: oklch(0.72 0.15 27);
+    --danger-soft: oklch(0.28 0.05 27);
+    --focus: oklch(0.72 0.13 165);
+    --shadow-s: 0 1px 2px oklch(0 0 0 / 0.4);
+    --overlay: oklch(0.19 0.02 165 / 0.85);
+  }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body { overflow-x: clip; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.65;
+  -webkit-font-smoothing: antialiased;
+}
+[hidden] { display: none !important; }
+button, textarea, input { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+.icon { width: 1.15em; height: 1.15em; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---------- ボタン ---------- */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem;
+  min-height: 40px; padding: 0 16px;
+  border: 1px solid var(--line-strong); border-radius: var(--r-s);
+  background: var(--surface); color: var(--ink);
+  font-size: 0.9375rem; font-weight: 500; line-height: 1; text-decoration: none; white-space: nowrap;
+  cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent;
+  transition: transform 120ms var(--ease), background-color 140ms, border-color 140ms, color 140ms, opacity 140ms;
+}
+.btn:hover { background: var(--seg); }
+.btn:active { transform: scale(0.97); }
+.btn:disabled, .btn[aria-disabled="true"] { opacity: 0.4; cursor: not-allowed; transform: none; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+.btn.quiet { border-color: transparent; background: transparent; color: var(--muted); }
+.btn.quiet:hover { background: var(--seg); color: var(--ink); }
+.btn.square { width: 40px; padding: 0; }
+.btn.done { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.btn[aria-busy="true"] { cursor: progress; }
+
+/* ---------- 接続画面 ---------- */
+#view-connect { max-width: 680px; margin: 0 auto; padding: max(28px, env(safe-area-inset-top)) 20px max(40px, env(safe-area-inset-bottom)); }
+.brand { display: flex; align-items: baseline; gap: 0.75rem; flex-wrap: wrap; }
+h1 { margin: 0; font-size: 2rem; line-height: 1.2; letter-spacing: -0.02em; font-weight: 700; }
+.lead { margin: 0.35rem 0 0; color: var(--muted); }
+
+.link-fig { margin: 28px 0 22px; }
+.link-fig svg { display: block; width: 100%; max-width: 420px; height: auto; overflow: visible; }
+.node { fill: var(--surface); stroke: var(--line-strong); stroke-width: 2; transition: stroke 300ms; }
+.link-line { fill: none; stroke: var(--line-strong); stroke-width: 2; stroke-linecap: round; stroke-dasharray: 3 8; transition: stroke 300ms; }
+.node-label { fill: var(--muted); font-size: 12px; font-family: var(--font-sans); }
+.link-fig[data-state="idle"] .peer { stroke-dasharray: 3 4; }
+.link-fig[data-state="waiting"] .link-line { stroke: var(--muted); }
+.link-fig[data-state="working"] .link-line { stroke: var(--accent); animation: flow 600ms linear infinite; }
+.link-fig[data-state="working"] .node, .link-fig[data-state="linked"] .node { stroke: var(--accent); }
+.link-fig[data-state="linked"] .link-line { stroke: var(--accent); stroke-dasharray: none; }
+@keyframes flow { to { stroke-dashoffset: -22; } }
+
+.notice { display: flex; gap: 0.6rem; align-items: flex-start; margin: 0 0 18px; padding: 12px 14px; border-radius: var(--r-s); background: var(--danger-soft); color: var(--danger); font-size: 0.9375rem; }
+.notice .icon { margin-top: 0.3em; }
+
+.tabs { display: inline-flex; padding: 4px; gap: 2px; border-radius: 13px; background: var(--seg); }
+.tab { border: 0; background: transparent; padding: 7px 20px; border-radius: 10px; color: var(--muted); font-weight: 500; cursor: pointer; transition: background-color 160ms, color 160ms, transform 120ms var(--ease); }
+.tab:active { transform: scale(0.97); }
+.tab[aria-selected="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-s); }
+
+.steps { list-style: none; margin: 18px 0 0; padding: 0; border-top: 1px solid var(--line); }
+.step { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 0 12px; padding: 20px 0; border-bottom: 1px solid var(--line); transition: opacity 200ms; }
+.step[data-locked="true"] { opacity: 0.45; pointer-events: none; }
+.step-no { display: grid; place-items: center; width: 26px; height: 26px; margin-top: 1px; border-radius: 50%; background: var(--seg); color: var(--muted); font-size: 0.8125rem; font-weight: 600; transition: background-color 200ms, color 200ms; }
+.step[data-done="true"] .step-no { background: var(--accent); color: var(--accent-ink); }
+.step h2 { margin: 0 0 4px; font-size: 1rem; font-weight: 600; }
+.step p { margin: 0 0 12px; color: var(--muted); font-size: 0.875rem; }
+.pair-code {
+  display: block; margin: 0 0 12px; padding: 14px 16px; border: 1px solid var(--line-strong); border-radius: var(--r-s); background: var(--bg);
+  font-family: var(--font-mono); font-size: clamp(1.5rem, 8vw, 2rem); font-weight: 600; letter-spacing: 0.14em; line-height: 1.2; text-align: center; user-select: all;
+}
+.pair-input {
+  display: block; width: 100%; margin: 0 0 12px; padding: 12px 14px; border: 1px solid var(--line-strong); border-radius: var(--r-s); background: var(--surface);
+  font-family: var(--font-mono); font-size: clamp(1.25rem, 6.5vw, 1.625rem); font-weight: 600; letter-spacing: 0.14em; text-align: center; text-transform: uppercase;
+  transition: border-color 140ms;
+}
+.pair-input::placeholder { color: var(--muted); opacity: 0.55; font-weight: 400; }
+.pair-input:focus-visible { outline-offset: 0; border-color: var(--focus); }
+.pair-input[aria-invalid="true"] { border-color: var(--danger); }
+.pair-input:disabled { background: var(--bg); color: var(--muted); }
+.status { margin: 10px 0 0; color: var(--muted); font-size: 0.875rem; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.err { margin: 10px 0 0; color: var(--danger); font-size: 0.875rem; }
+.foot { margin: 24px 0 0; color: var(--muted); font-size: 0.8125rem; max-width: 52ch; }
+
+/* ---------- チャット画面 ---------- */
+#view-chat { display: flex; flex-direction: column; height: 100dvh; max-width: 780px; margin: 0 auto; position: relative; }
+.chat-head {
+  display: flex; align-items: center; gap: 12px; padding: max(12px, env(safe-area-inset-top)) 16px 12px;
+  background: var(--glass); -webkit-backdrop-filter: saturate(1.6) blur(18px); backdrop-filter: saturate(1.6) blur(18px);
+  border-bottom: 1px solid var(--line); z-index: 2;
+}
+.head-main { flex: 1; min-width: 0; }
+.head-title { display: flex; align-items: center; gap: 0.45rem; font-weight: 600; }
+.head-title .icon { color: var(--accent); }
+.head-title[data-warn="true"] .icon { color: var(--danger); }
+.head-sub { color: var(--muted); font-size: 0.8125rem; display: flex; flex-wrap: wrap; gap: 0 14px; }
+
+.log { flex: 1; overflow-y: auto; overflow-x: clip; padding: 18px 16px 8px; display: flex; flex-direction: column; gap: 10px; overscroll-behavior: contain; scroll-behavior: auto; }
+.empty { margin: auto; text-align: center; color: var(--muted); max-width: 30ch; font-size: 0.9375rem; }
+.row { display: flex; flex-direction: column; gap: 2px; max-width: min(82%, 34rem); min-width: 0; }
+.row.me { align-self: flex-end; align-items: flex-end; }
+.row.them { align-self: flex-start; align-items: flex-start; }
+.sys { align-self: center; color: var(--muted); font-size: 0.8125rem; text-align: center; }
+.stamp { color: var(--muted); font-size: 0.6875rem; padding: 0 6px; }
+.bubble { padding: 8px 14px; border-radius: 19px; white-space: pre-wrap; overflow-wrap: anywhere; word-break: normal; max-width: 100%; }
+.me .bubble { background: var(--accent); color: var(--accent-ink); border-bottom-right-radius: 6px; }
+.them .bubble { background: var(--surface); border: 1px solid var(--line); border-bottom-left-radius: 6px; }
+.bubble a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+
+.file { width: min(320px, 100%); background: var(--surface); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+.thumb { display: block; width: 100%; max-height: 240px; object-fit: cover; background: var(--seg); }
+.file-body { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 14px; }
+.file-ico { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 11px; background: var(--accent-soft); color: var(--accent); }
+.file-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-meta { display: flex; flex-wrap: wrap; gap: 0 12px; color: var(--muted); font-size: 0.8125rem; }
+.bar { height: 4px; margin-top: 6px; border-radius: 2px; background: var(--seg); overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--accent); transform-origin: left center; transform: scaleX(0); }
+.file[data-state="done"] .bar, .file[data-state="failed"] .bar { display: none; }
+.file[data-state="failed"] .file-state { color: var(--danger); }
+.file .btn { min-height: 34px; padding: 0 12px; font-size: 0.875rem; }
+
+.composer { display: flex; align-items: flex-end; gap: 8px; padding: 10px 14px max(12px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--glass); -webkit-backdrop-filter: saturate(1.6) blur(18px); backdrop-filter: saturate(1.6) blur(18px); }
+.composer textarea { flex: 1; min-width: 0; max-height: 140px; min-height: 40px; padding: 9px 14px; border: 1px solid var(--line-strong); border-radius: 20px; background: var(--surface); resize: none; line-height: 1.5; transition: border-color 140ms; }
+.composer textarea:focus-visible { outline-offset: 0; border-color: var(--focus); }
+.composer .btn.square { border-radius: 50%; }
+
+.drop { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; background: var(--overlay); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); border: 2px dashed var(--accent); border-radius: var(--r-l); margin: 8px; font-size: 1.125rem; font-weight: 600; color: var(--accent); pointer-events: none; }
+.drop div { display: flex; align-items: center; gap: 0.6rem; }
+
+/* ---------- リモートデスクトップ(デスクトップ版のみ) ---------- */
+.head-actions { display: flex; align-items: center; gap: 2px; flex: none; }
+.sys .btn.sys-act { min-height: 28px; padding: 0 12px; margin-left: 10px; font-size: 0.8125rem; }
+.rd-dialog { width: min(600px, calc(100vw - 32px)); max-height: min(82dvh, 680px); padding: 0; border: 1px solid var(--line); border-radius: var(--r-l); background: var(--surface); color: var(--ink); overflow: auto; }
+.rd-dialog::backdrop { background: var(--scrim); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+.rd-dialog-body { padding: 20px; }
+.rd-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.rd-dialog-head h2 { margin: 0; font-size: 1.125rem; }
+.rd-lead { margin: 6px 0 16px; color: var(--muted); font-size: 0.875rem; }
+.rd-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.screen-opt { display: flex; flex-direction: column; gap: 8px; padding: 8px; border: 1px solid var(--line-strong); border-radius: var(--r-m); background: var(--surface); color: inherit; text-align: left; cursor: pointer; transition: transform 120ms var(--ease), border-color 140ms, background-color 140ms; }
+.screen-opt:hover { border-color: var(--accent); background: var(--accent-soft); }
+.screen-opt:active { transform: scale(0.98); }
+.screen-opt img, .screen-ph { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 8px; background: var(--seg); display: block; }
+.screen-opt span { padding: 0 2px 2px; font-size: 0.875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rd-hint { margin: 12px 0 0; color: var(--danger); font-size: 0.875rem; }
+.rd-hint:empty { display: none; }
+.rd-view { position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; background: var(--stage); }
+.rd-bar { display: flex; align-items: center; gap: 8px; padding: max(10px, env(safe-area-inset-top)) 14px 10px; background: var(--glass); -webkit-backdrop-filter: saturate(1.6) blur(18px); backdrop-filter: saturate(1.6) blur(18px); border-bottom: 1px solid var(--line); }
+.rd-title { flex: 1; min-width: 0; }
+.rd-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; outline: none; }
+.rd-stage video { display: block; width: 100%; height: 100%; object-fit: contain; background: var(--stage); }
+.rd-stage[data-live="true"] { box-shadow: inset 0 0 0 3px var(--accent); }
+.rd-ime { position: absolute; left: 0; top: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; resize: none; pointer-events: none; }
+@media (max-width: 640px) { .head-actions .lbl { display: none; } }
+
+.noscript { max-width: 36ch; margin: 20vh auto; padding: 0 20px; }
+
+@media (max-width: 480px) {
+  h1 { font-size: 1.65rem; }
+  .row { max-width: 90%; }
+  .step { grid-template-columns: 26px minmax(0, 1fr); gap: 0 10px; }
+}
+/* ---------- 端末ごとの最適化 ---------- */
+.btn, .tab, .screen-opt { touch-action: manipulation; }
+#view-chat { position: fixed; left: 0; right: 0; top: var(--app-top, 0px); height: var(--app-h, 100dvh); width: 100%; margin: 0 auto; }
+.log { -webkit-overflow-scrolling: touch; }
+.rd-perm { margin: 0 0 16px; padding: 14px; border: 1px solid var(--line); border-radius: var(--r-m); background: var(--bg); }
+.rd-perm-title { margin: 0 0 8px; font-weight: 600; font-size: 0.9375rem; }
+.rd-perm-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 6px 0; font-size: 0.875rem; }
+.rd-perm-row b { font-size: 0.8125rem; font-weight: 600; color: var(--danger); }
+.rd-perm-row b[data-ok="true"] { color: var(--accent); }
+.rd-perm-row .btn { min-height: 34px; padding: 0 12px; font-size: 0.8125rem; }
+.rd-perm-note { margin: 8px 0 6px; color: var(--muted); font-size: 0.8125rem; }
+.rd-perm-note:empty { display: none; }
+
+/* タッチ端末: 押しやすい大きさ、ホバーの色残りなし、入力で拡大されない文字サイズ */
+@media (hover: none) {
+  .btn:hover { background: var(--surface); }
+  .btn.primary:hover { background: var(--accent); border-color: var(--accent); }
+  .btn.quiet:hover { background: transparent; color: var(--muted); }
+  .screen-opt:hover { background: var(--surface); border-color: var(--line-strong); }
+}
+@media (pointer: coarse) {
+  .btn { min-height: 46px; }
+  .btn.square { width: 46px; }
+  .tab { min-height: 44px; }
+  .file .btn { min-height: 40px; }
+  .composer textarea { min-height: 46px; font-size: 16px; }
+  .code { font-size: 16px; }
+  .head-actions .btn { padding: 0 12px; }
+}
+
+/* スマホ(縦) */
+@media (max-width: 600px) {
+  body { font-size: 16px; }
+  #view-connect { padding: max(20px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(32px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+  h1 { font-size: 1.75rem; }
+  .lead { font-size: 0.9375rem; }
+  .link-fig { margin: 16px 0 14px; }
+  .tabs { display: flex; width: 100%; }
+  .tab { flex: 1; padding: 10px 12px; }
+  .step { padding: 18px 0; }
+  .actions .btn { flex: 1 1 auto; }
+  .code { min-height: 88px; }
+  .chat-head { padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); gap: 8px; }
+  .head-sub { font-size: 0.75rem; gap: 0 10px; }
+  .log { padding: 12px max(12px, env(safe-area-inset-right)) 6px max(12px, env(safe-area-inset-left)); gap: 8px; }
+  .row { max-width: 88%; }
+  .composer { padding: 8px max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); gap: 6px; }
+  .composer textarea { font-size: 16px; }
+  .file { width: 100%; }
+  .rd-dialog { width: 100vw; max-width: 100vw; margin: auto 0 0; border-radius: var(--r-l) var(--r-l) 0 0; }
+  .rd-perm-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .rd-perm-row b { grid-column: 2; grid-row: 1; }
+  .rd-perm-row .btn { grid-column: 1 / -1; }
+}
+
+/* タブレット */
+@media (min-width: 601px) and (max-width: 959px) {
+  #view-connect { max-width: 720px; padding: 44px 32px 56px; }
+  h1 { font-size: 2.25rem; }
+  #view-chat { max-width: 760px; }
+  .row { max-width: min(76%, 36rem); }
+  .log { padding: 20px 24px 8px; }
+  .chat-head { padding-left: 24px; padding-right: 24px; }
+  .composer { padding-left: 20px; padding-right: 20px; }
+}
+
+/* PC・横長の画面: 説明と手順を左右に並べる */
+@media (min-width: 960px) {
+  #view-connect { max-width: 1060px; min-height: 100dvh; padding: min(10vh, 84px) 44px; display: grid; grid-template-columns: minmax(280px, 360px) minmax(0, 1fr); gap: 0 76px; align-items: start; }
+  .c-side { position: sticky; top: min(10vh, 84px); }
+  .c-main { min-width: 0; }
+  h1 { font-size: 2.5rem; }
+  .link-fig { margin: 34px 0 0; }
+  .link-fig svg { max-width: 100%; }
+  .steps { margin-top: 20px; }
+  .foot { max-width: 60ch; }
+  #view-chat { max-width: 820px; border-left: 1px solid var(--line); border-right: 1px solid var(--line); background: var(--bg); }
+}
+
+/* 広い画面: 相手の画面を左、チャットを右に並べる */
+@media (min-width: 1100px) {
+  #view-chat.rd-open { max-width: none; display: grid; grid-template-columns: minmax(0, 1fr) 380px; grid-template-rows: auto minmax(0, 1fr) auto; border: 0; }
+  #view-chat.rd-open .rd-view { position: static; grid-column: 1; grid-row: 1 / 4; z-index: auto; }
+  #view-chat.rd-open .chat-head { grid-column: 2; grid-row: 1; }
+  #view-chat.rd-open .log { grid-column: 2; grid-row: 2; }
+  #view-chat.rd-open .composer { grid-column: 2; grid-row: 3; }
+  #view-chat.rd-open #rd-close { display: none; }
+  #view-chat.rd-open .head-actions .lbl { display: none; }
+}
+
+/* 横向きのスマホなど、高さが足りないとき */
+@media (max-height: 520px) {
+  .link-fig { display: none; }
+  h1 { font-size: 1.5rem; }
+  .lead { margin-top: 0; }
+  #view-connect { padding-top: max(12px, env(safe-area-inset-top)); }
+  .chat-head { padding-top: max(8px, env(safe-area-inset-top)); padding-bottom: 8px; }
+  .composer { padding-top: 6px; }
+  .log { padding-top: 10px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-paste" viewBox="0 0 24 24"><path d="M15 2H9a1 1 0 0 0-1 1v2c0 .6.4 1 1 1h6c.6 0 1-.4 1-1V3c0-.6-.4-1-1-1Z"/><path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/><path d="M16 4h2a2 2 0 0 1 2 2v2"/><path d="M21 14H11"/><path d="m15 10-4 4 4 4"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/></symbol>
+  <symbol id="i-clip" viewBox="0 0 24 24"><path d="m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></symbol>
+  <symbol id="i-unplug" viewBox="0 0 24 24"><path d="m19 5 3-3"/><path d="m2 22 3-3"/><path d="M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4Z"/><path d="M7.5 13.5 10 11"/><path d="M10.5 16.5 13 14"/><path d="m12 6 6 6 2.3-2.3a2.4 2.4 0 0 0 0-3.4l-2.4-2.4a2.4 2.4 0 0 0-3.4 0Z"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+  <symbol id="i-monitor" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></symbol>
+  <symbol id="i-screen-share" viewBox="0 0 24 24"><path d="M13 3H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-3"/><path d="M8 21h8"/><path d="M12 17v4"/><path d="m17 8 5-5"/><path d="M17 3h5v5"/></symbol>
+  <symbol id="i-maximize" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></symbol>
+  <symbol id="i-pointer" viewBox="0 0 24 24"><path d="M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z"/></symbol>
+  <symbol id="i-square" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m17 8-5-5-5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></symbol>
+</svg>
+
+<noscript><p class="noscript">このアプリはJavaScriptが必要です。ブラウザの設定で有効にしてください。</p></noscript>
+
+<!-- ============ 接続画面 ============ -->
+<main id="view-connect">
+  <div class="c-side">
+  <header>
+    <div class="brand"><h1>直通</h1></div>
+    <p class="lead">8文字のペアリングコードだけで、2台のブラウザを直接つないでチャットとファイルを送り合います。</p>
+  </header>
+
+  <div class="link-fig" id="fig" data-state="idle">
+    <svg viewBox="0 0 320 62" role="img" aria-label="あなたと相手の接続状態">
+      <line class="link-line" x1="46" y1="22" x2="274" y2="22"/>
+      <circle class="node" cx="32" cy="22" r="13"/>
+      <circle class="node peer" cx="288" cy="22" r="13"/>
+      <text class="node-label" x="32" y="58" text-anchor="middle">あなた</text>
+      <text class="node-label" x="288" y="58" text-anchor="middle">相手</text>
+    </svg>
+  </div>
+  </div>
+
+  <div class="c-main">
+  <div class="notice" id="notice" role="alert" hidden>
+    <svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg><span id="notice-text"></span>
+  </div>
+
+  <div class="tabs" role="tablist" aria-label="接続の方法">
+    <button class="tab" role="tab" id="tab-host" aria-controls="panel-host" aria-selected="true">招待する</button>
+    <button class="tab" role="tab" id="tab-guest" aria-controls="panel-guest" aria-selected="false" tabindex="-1">参加する</button>
+  </div>
+
+  <!-- 招待する側 -->
+  <section id="panel-host" role="tabpanel" aria-labelledby="tab-host">
+    <ol class="steps">
+      <li class="step" id="h-step1">
+        <span class="step-no">1</span>
+        <div>
+          <h2>ペアリングコードを作って相手に伝える</h2>
+          <p>8文字のコードです。口頭でもメッセージでも、伝えられればOK。相手が入力すると自動でつながります。</p>
+          <output class="pair-code" id="h-code" aria-label="ペアリングコード" hidden></output>
+          <div class="actions">
+            <button class="btn primary" id="h-create" type="button">コードを作る</button>
+            <button class="btn" id="h-copy" type="button" hidden><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg><span>コピー</span></button>
+          </div>
+          <p class="status" id="h-status" role="status" hidden></p>
+          <p class="err" id="h-err1" role="alert" hidden></p>
+        </div>
+      </li>
+    </ol>
+  </section>
+
+  <!-- 参加する側 -->
+  <section id="panel-guest" role="tabpanel" aria-labelledby="tab-guest" hidden>
+    <ol class="steps">
+      <li class="step" id="g-step1">
+        <span class="step-no">1</span>
+        <div>
+          <h2>相手のペアリングコードを入力する</h2>
+          <p>相手の画面に表示されている8文字を入力して「接続する」を押すと、自動でつながります。</p>
+          <input class="pair-input" id="g-code" type="text" inputmode="text" maxlength="9" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="XXXX-XXXX" aria-label="ペアリングコード">
+          <div class="actions">
+            <button class="btn" id="g-paste" type="button"><svg class="icon" aria-hidden="true"><use href="#i-paste"/></svg><span>貼り付け</span></button>
+            <button class="btn primary" id="g-create" type="button" disabled>接続する</button>
+          </div>
+          <p class="status" id="g-status" role="status" hidden></p>
+          <p class="err" id="g-err1" role="alert" hidden></p>
+        </div>
+      </li>
+    </ol>
+  </section>
+
+  <p class="foot">ペアリングコードは10分間・1回だけ使えます。つなぐ手続きにだけ当サーバーを使い、チャットやファイルはサーバーを通らず端末同士で直接やり取りされます(暗号化されます)。会社などの厳しいネットワークでは、つながらないことがあります。</p>
+  </div>
+</main>
+
+<!-- ============ チャット画面 ============ -->
+<section id="view-chat" hidden>
+  <header class="chat-head">
+    <div class="head-main">
+      <div class="head-title" id="head-title"><svg class="icon" aria-hidden="true"><use href="#i-link"/></svg><span id="head-status">接続中</span></div>
+      <div class="head-sub"><span id="head-route"></span><span id="head-rtt"></span></div>
+    </div>
+    <div class="head-actions">
+      <button class="btn quiet" id="rd-share-btn" type="button" hidden><svg class="icon" aria-hidden="true"><use href="#i-screen-share"/></svg><span class="lbl">画面を共有</span></button>
+      <button class="btn quiet" id="rd-view-btn" type="button" hidden><svg class="icon" aria-hidden="true"><use href="#i-monitor"/></svg><span class="lbl">相手の画面</span></button>
+      <button class="btn quiet" id="disconnect" type="button"><svg class="icon" aria-hidden="true"><use href="#i-unplug"/></svg><span>切断</span></button>
+    </div>
+  </header>
+
+  <div class="log" id="log" role="log" aria-live="polite" aria-label="メッセージ">
+    <p class="empty" id="empty">つながりました。メッセージを書くか、ファイルをここにドロップしてください。</p>
+  </div>
+
+  <form class="composer" id="composer" autocomplete="off">
+    <input type="file" id="file-input" multiple hidden>
+    <button class="btn square" id="attach" type="button" aria-label="ファイルを送る"><svg class="icon" aria-hidden="true"><use href="#i-clip"/></svg></button>
+    <textarea id="input" rows="1" placeholder="メッセージ" aria-label="メッセージ" enterkeyhint="send"></textarea>
+    <button class="btn primary square" id="send" type="submit" aria-label="送信" disabled><svg class="icon" aria-hidden="true"><use href="#i-send"/></svg></button>
+  </form>
+
+  <dialog class="rd-dialog" id="rd-dialog" aria-labelledby="rd-dialog-title">
+    <div class="rd-dialog-body">
+      <div class="rd-dialog-head"><h2 id="rd-dialog-title">共有する画面を選ぶ</h2><button class="btn quiet square" id="rd-dialog-close" type="button" aria-label="閉じる"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+      <p class="rd-lead">相手にはこの画面が見えます。操作は、あなたが許可するまでできません。</p>
+      <div class="rd-perm" id="rd-perm" hidden>
+        <p class="rd-perm-title">Macの許可が必要です</p>
+        <div class="rd-perm-row"><span>画面収録</span><b id="perm-screen"></b><button class="btn" id="perm-screen-btn" type="button">許可する</button></div>
+        <div class="rd-perm-row"><span>アクセシビリティ(相手の操作を受けるとき)</span><b id="perm-ax"></b><button class="btn" id="perm-ax-btn" type="button">許可する</button></div>
+        <p class="rd-perm-note" id="perm-note"></p>
+        <button class="btn quiet" id="perm-recheck" type="button">もう一度確認</button>
+      </div>
+      <div class="rd-grid" id="rd-grid"></div>
+      <p class="rd-hint" id="rd-hint" role="status"></p>
+    </div>
+  </dialog>
+
+  <div class="rd-view" id="rd-view" hidden>
+    <div class="rd-bar">
+      <div class="rd-title"><div class="head-title"><svg class="icon" aria-hidden="true"><use href="#i-monitor"/></svg><span>相手の画面</span></div><div class="head-sub" id="rd-status" role="status">表示のみ</div></div>
+      <button class="btn primary" id="rd-ctl" type="button"><svg class="icon" aria-hidden="true"><use href="#i-pointer"/></svg><span id="rd-ctl-lbl">操作する</span></button>
+      <button class="btn quiet square" id="rd-full" type="button" aria-label="全画面"><svg class="icon" aria-hidden="true"><use href="#i-maximize"/></svg></button>
+      <button class="btn quiet square" id="rd-close" type="button" aria-label="閉じる"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="rd-stage" id="rd-stage" data-live="false" tabindex="-1">
+      <video id="rd-video" autoplay playsinline muted></video>
+      <textarea class="rd-ime" id="rd-ime" aria-label="リモート操作の入力" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+    </div>
+  </div>
+
+  <div class="drop" id="drop" hidden><div><svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg>ここにドロップして送信</div></div>
+</section>
+
+<script>
+(() => {
+'use strict';
+
+/* ================= 画面の高さ(スマホのキーボードに追従) ================= */
+(() => {
+  const vv = window.visualViewport; if (!vv) return;
+  const root = document.documentElement;
+  const sync = () => {
+    if (vv.scale > 1.02) return; // ピンチ拡大中は動かさない
+    root.style.setProperty('--app-h', vv.height + 'px');
+    root.style.setProperty('--app-top', vv.offsetTop + 'px');
+  };
+  vv.addEventListener('resize', sync); vv.addEventListener('scroll', sync); sync();
+})();
+
+/* ================= 設定 ================= */
+const ICE_SERVERS = [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun1.l.google.com:19302' },
+  { urls: 'stun:stun.cloudflare.com:3478' }
+];
+const CHUNK = 16 * 1024;            // 1パケット(相互運用の安全値)
+const READ_SLICE = 256 * 1024;      // ファイルを読む単位
+const HIGH_WATER = 4 * 1024 * 1024; // これを超えたら送信を一時停止
+const MAX_TEXT = 8000;
+const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ================= 小道具 ================= */
+const $ = (id) => document.getElementById(id);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const el = (tag, cls) => { const n = document.createElement(tag); if (cls) n.className = cls; return n; };
+const icon = (name) => {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  s.setAttribute('class', 'icon'); s.setAttribute('aria-hidden', 'true');
+  const u = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  u.setAttribute('href', '#i-' + name); s.appendChild(u); return s;
+};
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2));
+const fmtTime = (ts) => new Date(ts).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
+const fmtSize = (n) => {
+  if (n < 1024) return n + ' B';
+  const u = ['KB', 'MB', 'GB', 'TB']; let i = -1;
+  do { n /= 1024; i++; } while (n >= 1024 && i < u.length - 1);
+  return (n >= 100 ? n.toFixed(0) : n.toFixed(1)) + ' ' + u[i];
+};
+
+/* ================= セッション ================= */
+let pc = null, dc = null, role = null;
+let inChat = false, lostTimer = null, pingTimer = null, objectUrls = [];
+let sendQueue = [], pumping = false, incoming = null;
+let unread = 0;
+const baseTitle = document.title;
+
+const isOpen = () => dc && dc.readyState === 'open';
+const sendJSON = (o) => { if (isOpen()) dc.send(JSON.stringify(o)); };
+
+function gatherComplete(conn, timeout = 7000) {
+  return new Promise((res) => {
+    if (conn.iceGatheringState === 'complete') return res();
+    const done = () => { conn.removeEventListener('icegatheringstatechange', chk); clearTimeout(t); res(); };
+    const chk = () => { if (conn.iceGatheringState === 'complete') done(); };
+    const t = setTimeout(done, timeout);
+    conn.addEventListener('icegatheringstatechange', chk);
+  });
+}
+
+function teardown() {
+  rdReset();
+  clearTimeout(lostTimer); clearInterval(pingTimer);
+  lostTimer = pingTimer = null;
+  const oldDc = dc, oldPc = pc;
+  dc = null; pc = null; role = null; inChat = false;
+  if (oldDc) { oldDc.onopen = oldDc.onclose = oldDc.onmessage = oldDc.onerror = null; try { oldDc.close(); } catch (_) {} }
+  if (oldPc) { oldPc.onconnectionstatechange = null; oldPc.ondatachannel = null; try { oldPc.close(); } catch (_) {} }
+  sendQueue = []; pumping = false; incoming = null;
+  objectUrls.forEach((u) => URL.revokeObjectURL(u)); objectUrls = [];
+}
+
+function newPeer() {
+  const conn = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+  conn.onconnectionstatechange = () => onPeerState(conn);
+  return conn;
+}
+
+function onPeerState(conn) {
+  if (conn !== pc) return;
+  const s = conn.connectionState;
+  if (s === 'connected') {
+    clearTimeout(lostTimer); lostTimer = null;
+    setHead(true);
+  } else if (s === 'disconnected') {
+    if (inChat) { setHead(false, '接続が不安定です'); }
+    clearTimeout(lostTimer);
+    lostTimer = setTimeout(() => lost('接続が切れました。もう一度ペアリングコードを作ってつなぎ直してください。'), 10000);
+  } else if (s === 'failed') {
+    lost(inChat ? '接続が切れました。もう一度ペアリングコードを作ってつなぎ直してください。'
+                : 'つながりませんでした。ネットワークが厳しい可能性があります。別の回線で試すか、コードを作り直してください。');
+  } else if (s === 'closed' && inChat) {
+    lost('接続が閉じられました。');
+  }
+}
+
+function lost(reason) {
+  if (!pc && !dc) return;
+  teardown();
+  showConnect(reason);
+}
+
+/* ================= データチャネル ================= */
+function bindChannel(ch) {
+  ch.binaryType = 'arraybuffer';
+  ch.bufferedAmountLowThreshold = 1024 * 1024;
+  ch.onopen = () => { if (ch === dc) enterChat(); };
+  ch.onclose = () => { if (ch === dc && !pumpingGrace) lost(inChat ? '相手との接続が切れました。' : 'つながりませんでした。コードを作り直してください。'); };
+  ch.onmessage = (e) => {
+    if (ch !== dc) return;
+    if (typeof e.data === 'string') {
+      let m; try { m = JSON.parse(e.data); } catch (_) { return; }
+      onControl(m);
+    } else onChunk(e.data);
+  };
+}
+let pumpingGrace = false;
+
+function onControl(m) {
+  switch (m && m.k) {
+    case 'msg': if (typeof m.t === 'string') addMessage('them', m.t.slice(0, MAX_TEXT), Number(m.ts) || Date.now()); break;
+    case 'file': onFileStart(m); break;
+    case 'end': onFileEnd(m); break;
+    case 'ping': sendJSON({ k: 'pong', t: m.t }); break;
+    case 'pong': if (typeof m.t === 'number') setRtt(Math.max(1, Math.round(performance.now() - m.t))); break;
+    case 'bye': pumpingGrace = true; lost('相手が切断しました。'); pumpingGrace = false; break;
+    default: rdOnControl(m);
+  }
+}
+
+/* ================= 画面切り替え ================= */
+const fig = $('fig');
+function setFig(state) { fig.dataset.state = state; }
+
+function showConnect(noticeText) {
+  $('view-chat').hidden = true; $('view-connect').hidden = false;
+  document.title = baseTitle; unread = 0;
+  resetWizard();
+  const n = $('notice');
+  if (noticeText) { $('notice-text').textContent = noticeText; n.hidden = false; } else n.hidden = true;
+  window.scrollTo(0, 0);
+}
+
+async function enterChat() {
+  if (inChat) return;
+  inChat = true;
+  rdHello();
+  setFig('linked');
+  if (!REDUCED) await sleep(650);
+  if (!inChat) return;
+  $('view-connect').hidden = true; $('view-chat').hidden = false;
+  $('log').querySelectorAll('.row, .sys').forEach((n) => n.remove());
+  $('empty').hidden = false;
+  setHead(true);
+  describeRoute().then((t) => { if (t) $('head-route').textContent = t; else setTimeout(() => describeRoute().then((x) => { if (x) $('head-route').textContent = x; }), 1200); });
+  clearInterval(pingTimer);
+  pingTimer = setInterval(() => sendJSON({ k: 'ping', t: performance.now() }), 2500);
+  sendJSON({ k: 'ping', t: performance.now() });
+  $('input').focus({ preventScroll: true });
+}
+
+function setHead(ok, text) {
+  $('head-status').textContent = text || '接続中';
+  $('head-title').dataset.warn = ok ? 'false' : 'true';
+}
+function setRtt(ms) { $('head-rtt').textContent = '遅延 ' + ms + ' ms'; }
+
+async function describeRoute() {
+  try {
+    const stats = await pc.getStats(); const byId = {}; let pair = null;
+    stats.forEach((s) => { byId[s.id] = s; });
+    stats.forEach((s) => { if (s.type === 'transport' && s.selectedCandidatePairId) pair = byId[s.selectedCandidatePairId]; });
+    if (!pair) stats.forEach((s) => { if (s.type === 'candidate-pair' && (s.selected || (s.nominated && s.state === 'succeeded'))) pair = s; });
+    if (!pair) return null;
+    const l = byId[pair.localCandidateId], r = byId[pair.remoteCandidateId];
+    const lt = l && l.candidateType, rt = r && r.candidateType;
+    if (lt === 'relay' || rt === 'relay') return '中継サーバー経由';
+    if (lt === 'host' && rt === 'host') return '同じネットワーク内で直接接続';
+    return 'インターネット越しに直接接続';
+  } catch (_) { return null; }
+}
+
+/* ================= 接続ウィザード ================= */
+const tabs = { host: $('tab-host'), guest: $('tab-guest') };
+const panels = { host: $('panel-host'), guest: $('panel-guest') };
+function selectTab(which, focus) {
+  for (const k of Object.keys(tabs)) {
+    const on = k === which;
+    tabs[k].setAttribute('aria-selected', on); tabs[k].tabIndex = on ? 0 : -1; panels[k].hidden = !on;
+  }
+  if (focus) tabs[which].focus();
+}
+tabs.host.addEventListener('click', () => selectTab('host'));
+tabs.guest.addEventListener('click', () => selectTab('guest'));
+for (const k of Object.keys(tabs)) {
+  tabs[k].addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); selectTab(k === 'host' ? 'guest' : 'host', true); }
+  });
+}
+
+function showErr(id, text) { const p = $(id); p.textContent = text || ''; p.hidden = !text; }
+function doneStep(stepId, done) { $(stepId).dataset.done = done; }
+
+function setStatus(id, text) { const p = $(id); p.textContent = text || ''; p.hidden = !text; }
+
+function resetWizard() {
+  setFig('idle');
+  $('h-code').hidden = true; $('h-code').textContent = ''; $('h-copy').hidden = true;
+  $('h-create').textContent = 'コードを作る'; $('h-create').disabled = false; $('h-create').removeAttribute('aria-busy');
+  doneStep('h-step1', false); showErr('h-err1'); setStatus('h-status');
+  $('g-code').value = ''; $('g-code').disabled = false; $('g-code').removeAttribute('aria-invalid');
+  $('g-create').disabled = true; $('g-create').textContent = '接続する'; $('g-create').removeAttribute('aria-busy');
+  doneStep('g-step1', false); showErr('g-err1'); setStatus('g-status');
+  setCopyLabel($('h-copy'), false);
+}
+
+/* コピー / 貼り付け */
+function setCopyLabel(btn, copied) {
+  const span = btn.querySelector('span'), use = btn.querySelector('use');
+  span.textContent = copied ? 'コピーしました' : 'コピー';
+  use.setAttribute('href', copied ? '#i-check' : '#i-copy');
+  btn.classList.toggle('done', copied);
+}
+async function copyText(text, btn) {
+  if (!text) return;
+  let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; } catch (_) {
+    try {
+      const ta = document.createElement('textarea'); ta.value = text; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;opacity:0';
+      document.body.appendChild(ta); ta.select(); ok = document.execCommand('copy'); ta.remove();
+    } catch (__) {}
+  }
+  if (ok) { setCopyLabel(btn, true); setTimeout(() => setCopyLabel(btn, false), 1800); }
+}
+
+/* ================= ペアリング(サーバー経由) ================= */
+const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 0 O 1 I は使わない
+const CONNECT_TIMEOUT = 25000;
+// デスクトップ版は file:// で動くため、ペアリング用サーバーを固定で指す
+const SIGNAL_ORIGIN = location.protocol === 'file:' ? 'https://direct.zixiang0623.workers.dev' : location.origin;
+let sig = null, sigPing = null, sigDone = false, connectTimer = null;
+
+const formatCode = (c) => c.slice(0, 4) + '-' + c.slice(4, 8);
+function cleanCode(v) {
+  return v.toUpperCase().split('').filter((ch) => ALPHABET.includes(ch)).join('').slice(0, 8);
+}
+
+function closeSignal() {
+  clearInterval(sigPing); sigPing = null; clearTimeout(connectTimer); connectTimer = null;
+  const w = sig; sig = null;
+  if (w) { w.onopen = w.onmessage = w.onclose = w.onerror = null; try { w.close(1000); } catch (_) {} }
+}
+
+function openSignal(path, handlers) {
+  const w = new WebSocket(SIGNAL_ORIGIN.replace(/^http/, 'ws') + path);
+  sig = w; sigDone = false;
+  w.onopen = () => { sigPing = setInterval(() => { try { w.send('ping'); } catch (_) {} }, 25000); handlers.open && handlers.open(); };
+  w.onmessage = (e) => {
+    if (w !== sig || typeof e.data !== 'string' || e.data === 'pong') return;
+    let m; try { m = JSON.parse(e.data); } catch (_) { return; }
+    handlers.message(m);
+  };
+  w.onclose = () => { if (w === sig) { sig = null; clearInterval(sigPing); if (!sigDone) handlers.drop(); } };
+  w.onerror = () => {};
+  return w;
+}
+
+function armConnectTimer(fail) {
+  clearTimeout(connectTimer);
+  connectTimer = setTimeout(() => { if (pc && !inChat) fail(); }, CONNECT_TIMEOUT);
+}
+
+/* --- 招待する側 --- */
+$('h-create').addEventListener('click', async () => {
+  const btn = $('h-create');
+  showErr('h-err1'); setStatus('h-status'); btn.disabled = true; btn.setAttribute('aria-busy', 'true'); btn.textContent = '作成中…';
+  $('h-code').hidden = true; $('h-copy').hidden = true; doneStep('h-step1', false);
+  teardown(); role = 'host';
+  const failHost = (text) => {
+    teardown(); setFig('idle'); $('h-code').hidden = true; $('h-copy').hidden = true; doneStep('h-step1', false);
+    setStatus('h-status'); showErr('h-err1', text);
+    btn.textContent = 'コードを作る'; btn.disabled = false; btn.removeAttribute('aria-busy');
+  };
+  try {
+    pc = newPeer(); dc = pc.createDataChannel('chokutsu', { ordered: true }); bindChannel(dc);
+    // コードが届く前から offer を用意しておく(相手がすぐ入力しても待たせない)
+    const conn = pc;
+    const offerReady = (async () => {
+      await conn.setLocalDescription(await conn.createOffer());
+      await gatherComplete(conn);
+      return conn.localDescription.sdp;
+    })();
+    offerReady.catch(() => {});
+    openSignal('/api/host', {
+      async message(m) {
+        if (conn !== pc) return;
+        if (m.t === 'ready') {
+          $('h-code').textContent = formatCode(m.code); $('h-code').hidden = false; $('h-copy').hidden = false;
+          doneStep('h-step1', true); setFig('waiting');
+          setStatus('h-status', '相手がコードを入力するのを待っています…(10分間有効)');
+          btn.textContent = 'コードを作り直す'; btn.disabled = false; btn.removeAttribute('aria-busy');
+          try { const sdp = await offerReady; if (conn === pc && sig) sig.send(JSON.stringify({ t: 'offer', sdp })); } catch (_) { failHost('接続の準備ができませんでした。ブラウザがWebRTCに対応しているか確認してください。'); }
+        } else if (m.t === 'guest') {
+          setFig('working'); setStatus('h-status', '相手が参加しました。つないでいます…');
+        } else if (m.t === 'guestleft') {
+          setFig('waiting'); setStatus('h-status', '相手が離れました。もう一度コードを入力してもらえます。');
+        } else if (m.t === 'answer') {
+          sigDone = true; setFig('working');
+          try {
+            await conn.setRemoteDescription({ type: 'answer', sdp: m.sdp });
+            armConnectTimer(() => failHost('つながりませんでした。ネットワークが厳しい可能性があります。別の回線で試すか、コードを作り直してください。'));
+          } catch (_) { failHost('相手の情報を読み取れませんでした。コードを作り直してください。'); }
+        } else if (m.t === 'error') {
+          failHost(m.e === 'expired' ? 'コードの有効期限が切れました。作り直してください。' : 'コードを作れませんでした。もう一度お試しください。');
+        }
+      },
+      drop() { if (!inChat) failHost('サーバーとの接続が切れました。もう一度コードを作ってください。'); }
+    });
+  } catch (e) {
+    failHost('コードを作れませんでした。ブラウザがWebRTCに対応しているか確認してください。');
+  }
+});
+$('h-copy').addEventListener('click', () => copyText($('h-code').textContent.replace('-', ''), $('h-copy')));
+
+/* --- 参加する側 --- */
+$('g-paste').addEventListener('click', async () => {
+  try { const t = await navigator.clipboard.readText(); $('g-code').value = cleanCode(t); $('g-code').dispatchEvent(new Event('input', { bubbles: true })); }
+  catch (_) { $('g-code').focus(); }
+});
+$('g-code').addEventListener('input', () => {
+  const c = cleanCode($('g-code').value);
+  $('g-code').value = c.length > 4 ? formatCode(c) : c;
+  $('g-create').disabled = c.length !== 8;
+  $('g-code').removeAttribute('aria-invalid'); showErr('g-err1');
+});
+$('g-code').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.isComposing && !$('g-create').disabled) { e.preventDefault(); $('g-create').click(); }
+});
+$('g-create').addEventListener('click', async () => {
+  const btn = $('g-create'), input = $('g-code');
+  const code = cleanCode(input.value);
+  if (code.length !== 8) return;
+  showErr('g-err1'); setStatus('g-status', 'コードを確認しています…');
+  btn.disabled = true; btn.setAttribute('aria-busy', 'true'); btn.textContent = '接続中…'; input.disabled = true;
+  teardown(); role = 'guest'; setFig('working');
+  const failGuest = (text, bad) => {
+    teardown(); setFig('idle'); setStatus('g-status'); showErr('g-err1', text);
+    input.disabled = false; if (bad) input.setAttribute('aria-invalid', 'true');
+    btn.textContent = '接続する'; btn.removeAttribute('aria-busy'); btn.disabled = cleanCode(input.value).length !== 8;
+    if (bad) input.focus();
+  };
+  try {
+    pc = newPeer(); const conn = pc;
+    pc.ondatachannel = (e) => { dc = e.channel; bindChannel(dc); if (dc.readyState === 'open') enterChat(); };
+    openSignal('/api/join/' + code, {
+      async message(m) {
+        if (conn !== pc) return;
+        if (m.t === 'offer') {
+          try {
+            setStatus('g-status', '接続の準備をしています…');
+            await conn.setRemoteDescription({ type: 'offer', sdp: m.sdp });
+            await conn.setLocalDescription(await conn.createAnswer());
+            await gatherComplete(conn);
+            if (conn !== pc || !sig) return;
+            sigDone = true; sig.send(JSON.stringify({ t: 'answer', sdp: conn.localDescription.sdp }));
+            doneStep('g-step1', true); setStatus('g-status', '相手とつないでいます…');
+            armConnectTimer(() => failGuest('つながりませんでした。ネットワークが厳しい可能性があります。別の回線で試してください。'));
+          } catch (_) { failGuest('接続の準備ができませんでした。もう一度お試しください。'); }
+        } else if (m.t === 'error') {
+          sigDone = true;
+          if (m.e === 'nocode') failGuest('このコードは見つかりません。入力を確認するか、相手にコードを作り直してもらってください。', true);
+          else if (m.e === 'used') failGuest('このコードはすでに使われています。相手にコードを作り直してもらってください。', true);
+          else if (m.e === 'hostleft') failGuest('相手が画面を閉じました。もう一度コードを作ってもらってください。', true);
+          else if (m.e === 'expired') failGuest('コードの有効期限が切れました。相手にコードを作り直してもらってください。', true);
+          else failGuest('つながりませんでした。もう一度お試しください。');
+        }
+      },
+      drop() { if (!inChat) failGuest('サーバーとの接続が切れました。もう一度お試しください。'); }
+    });
+  } catch (e) {
+    failGuest('接続の準備ができませんでした。ブラウザがWebRTCに対応しているか確認してください。');
+  }
+});
+
+/* ================= チャット ================= */
+const log = $('log');
+function nearBottom() { return log.scrollHeight - log.scrollTop - log.clientHeight < 120; }
+function pushRow(node, mine) {
+  const stick = mine || nearBottom();
+  $('empty').hidden = true;
+  log.appendChild(node);
+  if (!REDUCED && node.animate) node.animate([{ opacity: 0, transform: 'translateY(6px) scale(0.98)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'cubic-bezier(0.2,0.8,0.2,1)' });
+  if (stick) log.scrollTop = log.scrollHeight;
+}
+function systemLine(text, label, onClick) {
+  const p = el('div', 'sys'); p.append(text);
+  if (label && onClick) { const b = el('button', 'btn sys-act'); b.type = 'button'; b.textContent = label; b.addEventListener('click', onClick); p.append(b); }
+  pushRow(p, false);
+}
+
+function linkify(node, text) {
+  const re = /https?:\/\/[A-Za-z0-9\-._~:\/?#\[\]@!$&'()*+,;=%]+/g;
+  let last = 0, m;
+  while ((m = re.exec(text))) {
+    const url = m[0].replace(/[.,;:!?)\]]+$/, '');
+    if (m.index > last) node.append(text.slice(last, m.index));
+    const a = document.createElement('a'); a.href = url; a.textContent = url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+    node.append(a); last = m.index + url.length; re.lastIndex = last;
+  }
+  if (last < text.length) node.append(text.slice(last));
+}
+
+function addMessage(who, text, ts) {
+  const row = el('div', 'row ' + who);
+  const b = el('div', 'bubble'); linkify(b, text);
+  const t = el('time', 'stamp'); t.textContent = fmtTime(ts || Date.now());
+  row.append(b, t); pushRow(row, who === 'me');
+  if (who === 'them') notifyUnread();
+}
+function notifyUnread() {
+  if (document.hidden) { unread++; document.title = '(' + unread + ') ' + baseTitle; }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { unread = 0; document.title = baseTitle; } });
+
+const input = $('input'), sendBtn = $('send');
+function autosize() { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 140) + 'px'; sendBtn.disabled = !input.value.trim(); }
+input.addEventListener('input', autosize);
+input.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); $('composer').requestSubmit(); }
+});
+input.addEventListener('paste', (e) => {
+  const files = e.clipboardData && e.clipboardData.files;
+  if (files && files.length) { e.preventDefault(); queueFiles(Array.from(files)); }
+});
+$('composer').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const text = input.value.replace(/\s+$/, '');
+  if (!text || !isOpen()) return;
+  const body = text.slice(0, MAX_TEXT), ts = Date.now();
+  sendJSON({ k: 'msg', t: body, ts });
+  addMessage('me', body, ts);
+  input.value = ''; autosize(); input.focus();
+});
+$('attach').addEventListener('click', () => $('file-input').click());
+$('file-input').addEventListener('change', (e) => { queueFiles(Array.from(e.target.files)); e.target.value = ''; });
+
+$('disconnect').addEventListener('click', () => {
+  sendJSON({ k: 'bye' });
+  setTimeout(() => lost(''), 80);
+});
+
+/* ================= ファイル転送 ================= */
+function makeCard(who, meta, previewFile) {
+  const row = el('div', 'row ' + who);
+  const box = el('div', 'file'); box.dataset.state = 'queued';
+  let thumb = null;
+  const body = el('div', 'file-body');
+  const ico = el('span', 'file-ico'); ico.appendChild(icon('file'));
+  const main = el('div');
+  const nm = el('div', 'file-name'); nm.textContent = meta.name; nm.title = meta.name;
+  const info = el('div', 'file-meta');
+  const sz = el('span'); sz.textContent = fmtSize(meta.size);
+  const st = el('span', 'file-state');
+  info.append(sz, st);
+  const bar = el('div', 'bar'); bar.setAttribute('role', 'progressbar'); bar.setAttribute('aria-valuemin', '0'); bar.setAttribute('aria-valuemax', '100'); bar.setAttribute('aria-label', meta.name);
+  const fill = document.createElement('i'); bar.appendChild(fill);
+  main.append(nm, info, bar);
+  const act = el('div');
+  body.append(ico, main, act);
+  box.append(body);
+  const stamp = el('time', 'stamp'); stamp.textContent = fmtTime(Date.now());
+  row.append(box, stamp);
+
+  const isImg = /^image\//.test(meta.type || '') && meta.size <= 40 * 1024 * 1024;
+  function showThumb(src) {
+    if (!isImg || thumb) return;
+    thumb = el('img', 'thumb'); thumb.alt = meta.name; thumb.src = src; thumb.loading = 'lazy';
+    thumb.onerror = () => thumb.remove();
+    box.insertBefore(thumb, body);
+  }
+  if (previewFile && isImg) { const u = URL.createObjectURL(previewFile); objectUrls.push(u); showThumb(u); }
+
+  const api = {
+    row,
+    set(ratio, text) {
+      box.dataset.state = 'active';
+      const r = Math.max(0, Math.min(1, ratio));
+      fill.style.transform = 'scaleX(' + r + ')';
+      bar.setAttribute('aria-valuenow', String(Math.round(r * 100)));
+      st.textContent = text;
+    },
+    text(t) { st.textContent = t; },
+    finish(t) { box.dataset.state = 'done'; st.textContent = t; },
+    fail(t) { box.dataset.state = 'failed'; st.textContent = t; },
+    offer(blob) {
+      const u = URL.createObjectURL(blob); objectUrls.push(u);
+      const a = el('a', 'btn'); a.href = u; a.download = meta.name;
+      a.append(icon('download')); const s = el('span'); s.textContent = '保存'; a.append(s);
+      act.replaceChildren(a); showThumb(u);
+    }
+  };
+  pushRow(row, who === 'me');
+  return api;
+}
+
+function queueFiles(files) {
+  if (!isOpen()) return;
+  for (const f of files) {
+    if (!(f instanceof File)) continue;
+    const card = makeCard('me', { name: f.name, size: f.size, type: f.type }, f);
+    card.text('待機中');
+    sendQueue.push({ file: f, card });
+  }
+  pump();
+}
+async function pump() {
+  if (pumping) return; pumping = true;
+  try {
+    while (sendQueue.length && isOpen()) {
+      const job = sendQueue.shift();
+      try { await sendFile(job.file, job.card); }
+      catch (e) { job.card.fail('送信できませんでした'); }
+    }
+  } finally { pumping = false; }
+}
+async function waitDrain(limit) {
+  while (isOpen() && dc.bufferedAmount > limit) {
+    await new Promise((res) => {
+      const done = () => { dc && dc.removeEventListener('bufferedamountlow', done); clearTimeout(t); res(); };
+      const t = setTimeout(done, 120);
+      dc.addEventListener('bufferedamountlow', done);
+    });
+  }
+  if (!isOpen()) throw new Error('closed');
+}
+async function sendFile(file, card) {
+  const id = uid(), total = file.size, t0 = performance.now();
+  sendJSON({ k: 'file', id, name: file.name, size: total, type: file.type || 'application/octet-stream' });
+  let off = 0, lastUi = 0;
+  while (off < total) {
+    const end = Math.min(off + READ_SLICE, total);
+    const buf = await file.slice(off, end).arrayBuffer();
+    for (let p = 0; p < buf.byteLength; p += CHUNK) {
+      if (dc.bufferedAmount > HIGH_WATER) await waitDrain(HIGH_WATER / 2);
+      if (!isOpen()) throw new Error('closed');
+      dc.send(new Uint8Array(buf, p, Math.min(CHUNK, buf.byteLength - p)));
+    }
+    off = end;
+    const now = performance.now();
+    if (now - lastUi > 100) {
+      lastUi = now;
+      const sent = Math.max(0, off - dc.bufferedAmount);
+      const speed = sent / Math.max(0.001, (now - t0) / 1000);
+      card.set(sent / total, '送信中 ' + Math.floor((sent / total) * 100) + '% ' + fmtSize(speed) + '/s');
+    }
+  }
+  await waitDrain(0);
+  sendJSON({ k: 'end', id });
+  card.set(1, '送信中 100%');
+  await waitDrain(0);
+  card.finish('送信しました');
+}
+
+function onFileStart(m) {
+  const size = Number(m.size);
+  if (!Number.isFinite(size) || size < 0) return;
+  const meta = { name: String(m.name || 'file').slice(0, 200), size, type: String(m.type || '') };
+  const card = makeCard('them', meta, null);
+  notifyUnread();
+  incoming = { id: m.id, meta, chunks: [], got: 0, card, t0: performance.now(), lastUi: 0 };
+  card.set(0, '受信中 0%');
+}
+function onChunk(buf) {
+  const r = incoming; if (!r) return;
+  r.chunks.push(buf); r.got += buf.byteLength;
+  const now = performance.now();
+  if (now - r.lastUi > 100) {
+    r.lastUi = now;
+    const speed = r.got / Math.max(0.001, (now - r.t0) / 1000);
+    const ratio = r.meta.size ? r.got / r.meta.size : 1;
+    r.card.set(ratio, '受信中 ' + Math.floor(ratio * 100) + '% ' + fmtSize(speed) + '/s');
+  }
+}
+function onFileEnd(m) {
+  const r = incoming; if (!r || r.id !== m.id) return;
+  incoming = null;
+  if (r.got !== r.meta.size) { r.card.fail('サイズが一致しませんでした'); return; }
+  const blob = new Blob(r.chunks, { type: r.meta.type || 'application/octet-stream' });
+  r.card.finish('受信しました');
+  r.card.offer(blob);
+  log.scrollTop = nearBottom() ? log.scrollHeight : log.scrollTop;
+}
+
+/* ドラッグ&ドロップ */
+let dragDepth = 0;
+const hasFiles = (e) => e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files');
+window.addEventListener('dragenter', (e) => { if (!inChat || !hasFiles(e)) return; e.preventDefault(); dragDepth++; $('drop').hidden = false; });
+window.addEventListener('dragover', (e) => { if (inChat && hasFiles(e)) e.preventDefault(); });
+window.addEventListener('dragleave', (e) => { if (!inChat) return; dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) $('drop').hidden = true; });
+window.addEventListener('drop', (e) => {
+  if (!inChat || !hasFiles(e)) return;
+  e.preventDefault(); dragDepth = 0; $('drop').hidden = true;
+  queueFiles(Array.from(e.dataTransfer.files));
+});
+
+window.addEventListener('beforeunload', () => { try { sendJSON({ k: 'bye' }); } catch (_) {} });
+
+
+/* ================= リモートデスクトップ(デスクトップ版のみ) =================
+   画面は映像トラック、操作は専用のデータチャネル(ctl)で送る。
+   操作を受け付けるかどうかの最終判断は、デスクトップ側のネイティブ確認ダイアログだけが行う。 */
+const DESK = window.chokutsuDesktop || null;
+let vTrans = null, ctl = null;
+const rd = {
+  peerDesk: false, peerOs: null,
+  sharing: false, track: null, granted: false, asking: false,
+  peerSharing: false, viewing: false, requesting: false, controlling: false
+};
+
+function rdPreferCodecs(t) {
+  try {
+    const caps = RTCRtpReceiver.getCapabilities('video');
+    if (!caps || !t.setCodecPreferences) return;
+    const rank = (c) => (/VP8/i.test(c.mimeType) ? 0 : /VP9/i.test(c.mimeType) ? 1 : 2);
+    const ok = caps.codecs.filter((c) => /^video\/(VP8|VP9|rtx)$/i.test(c.mimeType)).sort((a, b) => rank(a) - rank(b));
+    if (ok.length) t.setCodecPreferences(ok);
+  } catch (_) { /* 既定のコーデックのまま */ }
+}
+function rdSetupHost() {
+  if (!DESK || !pc) return;
+  try { vTrans = pc.addTransceiver('video', { direction: 'sendrecv' }); rdPreferCodecs(vTrans); } catch (_) { vTrans = null; }
+  try { rdBindCtl(pc.createDataChannel('ctl', { ordered: true })); } catch (_) {}
+}
+function rdSetupGuest() {
+  if (!DESK || !pc) return;
+  vTrans = pc.getTransceivers().find((t) => t.receiver && t.receiver.track && t.receiver.track.kind === 'video') || null;
+  if (vTrans) { try { vTrans.direction = 'sendrecv'; rdPreferCodecs(vTrans); } catch (_) {} }
+}
+function rdBindCtl(ch) {
+  ctl = ch; ch.binaryType = 'arraybuffer';
+  ch.onopen = () => rdRefresh();
+  ch.onclose = () => { if (ctl === ch) { ctl = null; rdRefresh(); } };
+  ch.onmessage = (e) => rdOnInput(e.data);
+}
+function rdHello() { if (DESK) { sendJSON({ k: 'hello', desk: true, os: DESK.platform }); rdRefresh(); } }
+const rdReady = () => !!(DESK && rd.peerDesk && vTrans && ctl && ctl.readyState === 'open' && isOpen());
+
+function rdRefresh() {
+  if (!DESK) return;
+  const ready = rdReady();
+  const sb = $('rd-share-btn'), vb = $('rd-view-btn');
+  sb.disabled = !ready; vb.disabled = !(ready && rd.peerSharing);
+  const why = !rd.peerDesk ? '相手もデスクトップ版で接続しているときだけ使えます' : '';
+  sb.title = ready ? '' : why; vb.title = !ready ? why : (rd.peerSharing ? '' : '相手はまだ画面を共有していません');
+  const txt = rd.sharing ? '共有を停止' : '画面を共有';
+  sb.querySelector('.lbl').textContent = txt; sb.setAttribute('aria-label', txt);
+  vb.setAttribute('aria-label', '相手の画面');
+  sb.querySelector('use').setAttribute('href', rd.sharing ? '#i-square' : '#i-screen-share');
+}
+
+/* ---- 自分の画面を見せる ---- */
+let rdAxAsked = false;
+function rdRenderPerm(caps) {
+  const box = $('rd-perm');
+  if (!caps || caps.platform !== 'darwin') { box.hidden = true; return; }
+  const sOk = caps.screen === 'granted', aOk = !!caps.accessibility;
+  $('perm-screen').textContent = sOk ? '許可済み' : '未許可'; $('perm-screen').dataset.ok = sOk;
+  $('perm-ax').textContent = aOk ? '許可済み' : '未許可'; $('perm-ax').dataset.ok = aOk;
+  $('perm-screen-btn').hidden = sOk; $('perm-ax-btn').hidden = aOk;
+  const notes = [];
+  if (caps.location === 'dmg') notes.push('いまDMGの中から開いています。アプリを「アプリケーション」フォルダへドラッグして、そこから開き直してください。');
+  else if (caps.location !== 'ok') notes.push('アプリを「アプリケーション」フォルダへ移して、そこから開き直してください。別の場所から開くと、設定の一覧に出ないことがあります。');
+  if (!aOk) notes.push('一覧に出ないときは、設定の「＋」を押して、アプリケーションの Chokutsu を選んでください。');
+  if (!sOk) notes.push('画面収録は、許可したあとにアプリを開き直す必要があります。');
+  $('perm-note').textContent = notes.join(' ');
+  box.hidden = sOk && aOk && caps.location === 'ok';
+}
+async function rdPermAction(kind) {
+  const caps = await DESK.requestAccess(kind).catch(() => null);
+  const ok = caps && (kind === 'screen' ? caps.screen === 'granted' : caps.accessibility);
+  if (!ok) await DESK.openSettings(kind).catch(() => {});
+  if (caps) rdRenderPerm(caps);
+}
+async function rdOpenPicker() {
+  if (!rdReady()) return;
+  const dlg = $('rd-dialog'), grid = $('rd-grid'), hint = $('rd-hint');
+  grid.replaceChildren(); hint.textContent = '';
+  dlg.showModal();
+  let list = [], caps = null;
+  try { caps = await DESK.caps(); } catch (_) {}
+  try { list = await DESK.listScreens(); } catch (_) {}
+  rdRenderPerm(caps);
+  if (caps && caps.platform === 'darwin' && !caps.accessibility && !rdAxAsked) {
+    rdAxAsked = true; // 一度だけ許可を求め、システム設定の一覧にアプリを載せる
+    DESK.requestAccess('accessibility').then(rdRenderPerm).catch(() => {});
+  }
+  if (caps && caps.platform === 'darwin' && caps.screen !== 'granted') {
+    hint.textContent = '画面収録が許可されていません。上の「許可する」を押してください。';
+  } else if (!list.length) {
+    hint.textContent = '共有できる画面が見つかりませんでした。';
+  }
+  for (const s of list) {
+    const b = el('button', 'screen-opt'); b.type = 'button';
+    if (s.thumb) { const img = el('img'); img.src = s.thumb; img.alt = ''; b.append(img); } else { const ph = el('div', 'screen-ph'); b.append(ph); }
+    const n = el('span'); n.textContent = s.name; b.append(n);
+    b.addEventListener('click', () => { dlg.close(); rdStartShare(s.id); });
+    grid.append(b);
+  }
+}
+async function rdStartShare(id) {
+  if (!rdReady() || rd.sharing) return;
+  try {
+    await DESK.pickScreen(id);
+    const stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 30, max: 30 } }, audio: false });
+    const track = stream.getVideoTracks()[0];
+    if (!track) throw new Error('no track');
+    try { track.contentHint = 'detail'; } catch (_) {}
+    await vTrans.sender.replaceTrack(track);
+    try {
+      const p = vTrans.sender.getParameters();
+      if (!p.encodings || !p.encodings.length) p.encodings = [{}];
+      p.encodings[0].maxBitrate = 6000000; p.encodings[0].maxFramerate = 30;
+      p.degradationPreference = 'maintain-resolution';
+      await vTrans.sender.setParameters(p);
+    } catch (_) {}
+    rd.sharing = true; rd.track = track;
+    track.addEventListener('ended', () => rdStopShare(true));
+    sendJSON({ k: 'rd-share', on: true });
+    rdIndicator();
+    systemLine('画面の共有を始めました。相手には画面が見えますが、操作は許可するまでできません。');
+  } catch (e) {
+    rd.sharing = false; rd.track = null;
+    DESK.setIndicator(null);
+    systemLine('画面を共有できませんでした。');
+  }
+  rdRefresh();
+}
+async function rdStopShare(notify) {
+  if (!rd.sharing) return;
+  rd.sharing = false;
+  if (rd.granted) rdRevokeLocal(true);
+  try { if (rd.track) rd.track.stop(); } catch (_) {}
+  rd.track = null;
+  try { if (vTrans && vTrans.sender) await vTrans.sender.replaceTrack(null); } catch (_) {}
+  if (notify) sendJSON({ k: 'rd-share', on: false });
+  rdIndicator();
+  systemLine('画面の共有を止めました。');
+  rdRefresh();
+}
+function rdIndicator() {
+  try { DESK.setIndicator(rd.sharing ? { share: true } : null); } catch (_) {}
+}
+function rdRevokeLocal(notify) {
+  const was = rd.granted; rd.granted = false;
+  try { DESK.revokeControl(); } catch (_) {}
+  if (was) {
+    if (notify) sendJSON({ k: 'rd-ctl-revoked' });
+    systemLine('相手の操作を終了しました。');
+  }
+}
+async function rdOnCtlReq() {
+  if (!DESK) return;
+  if (!rd.sharing) { sendJSON({ k: 'rd-ctl-res', ok: false }); return; }
+  if (rd.granted) { sendJSON({ k: 'rd-ctl-res', ok: true }); return; }
+  if (rd.asking) return;
+  rd.asking = true;
+  let ok = false;
+  try { ok = await DESK.askControl(); } catch (_) {}
+  rd.asking = false;
+  if (ok && rd.sharing && isOpen()) {
+    rd.granted = true;
+    systemLine('相手の操作を許可しました。止めるには、画面上部の停止ボタンを押してください。');
+  } else if (ok) { try { await DESK.revokeControl(); } catch (_) {} ok = false; }
+  sendJSON({ k: 'rd-ctl-res', ok });
+}
+function rdOnStopRequest() {
+  if (rd.granted) rdRevokeLocal(true);
+  else if (rd.sharing) rdStopShare(true);
+}
+
+/* ---- 相手の画面を見る/操作する ---- */
+function rdOnShare(m) {
+  if (!DESK) return;
+  if (m.on) {
+    rd.peerSharing = true;
+    systemLine('相手が画面を共有しています。', '表示', rdOpenView);
+  } else {
+    rd.peerSharing = false;
+    rdCloseView('相手が画面の共有を止めました。');
+  }
+  rdRefresh();
+}
+function rdOpenView() {
+  if (!rd.peerSharing || !vTrans) return;
+  const v = $('rd-video');
+  if (!v.srcObject) v.srcObject = new MediaStream([vTrans.receiver.track]);
+  v.play().catch(() => {});
+  $('rd-view').hidden = false; rd.viewing = true; $('view-chat').classList.add('rd-open'); rdViewUI();
+}
+function rdCloseView(msg) {
+  if (rd.controlling || rd.requesting) rdStopControlling(true);
+  rd.viewing = false;
+  $('rd-view').hidden = true; $('rd-video').srcObject = null; $('view-chat').classList.remove('rd-open');
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  if (msg) systemLine(msg);
+}
+function rdStartControl() {
+  if (rd.controlling || rd.requesting || !rd.peerSharing) return;
+  rd.requesting = true; sendJSON({ k: 'rd-ctl-req' }); rdViewUI();
+}
+function rdOnCtlRes(m) {
+  if (!rd.requesting) return;
+  rd.requesting = false;
+  if (m.ok && rd.viewing) { rd.controlling = true; rdViewUI(); $('rd-ime').focus({ preventScroll: true }); }
+  else { rdViewUI('相手が操作を許可しませんでした。'); }
+}
+function rdStopControlling(notify) {
+  if (!rd.controlling && !rd.requesting) return;
+  for (const b of pressed) ctlSend({ t: 'u', b, x: lastPos.x, y: lastPos.y });
+  pressed.clear();
+  rd.controlling = false; rd.requesting = false;
+  if (notify) sendJSON({ k: 'rd-ctl-stop' });
+  rdViewUI();
+}
+function rdViewUI(note) {
+  const btn = $('rd-ctl'), lbl = $('rd-ctl-lbl'), st = $('rd-status');
+  $('rd-stage').dataset.live = rd.controlling ? 'true' : 'false';
+  btn.classList.toggle('primary', !rd.controlling);
+  btn.disabled = rd.requesting;
+  if (rd.controlling) { lbl.textContent = '操作をやめる'; st.textContent = '操作中'; }
+  else if (rd.requesting) { lbl.textContent = '許可を待っています'; st.textContent = '相手の確認を待っています'; }
+  else { lbl.textContent = '操作する'; st.textContent = note || '表示のみ'; }
+}
+
+/* ---- 操作の送信(見ている側) ---- */
+const rdStage = $('rd-stage'), rdVideo = $('rd-video'), rdIme = $('rd-ime');
+const pressed = new Set(); let lastPos = { x: 0.5, y: 0.5 }, pendingMove = null, moveRaf = 0;
+function ctlSend(o) { if (ctl && ctl.readyState === 'open') ctl.send(JSON.stringify(o)); }
+function toNorm(e, clampIt) {
+  const vw = rdVideo.videoWidth, vh = rdVideo.videoHeight; if (!vw || !vh) return null;
+  const r = rdVideo.getBoundingClientRect(), s = Math.min(r.width / vw, r.height / vh);
+  const cw = vw * s, ch = vh * s, ox = r.left + (r.width - cw) / 2, oy = r.top + (r.height - ch) / 2;
+  let x = (e.clientX - ox) / cw, y = (e.clientY - oy) / ch;
+  if (clampIt) { x = Math.min(1, Math.max(0, x)); y = Math.min(1, Math.max(0, y)); }
+  else if (x < 0 || x > 1 || y < 0 || y > 1) return null;
+  return { x, y };
+}
+rdStage.addEventListener('mousemove', (e) => {
+  if (!rd.controlling) return;
+  const p = toNorm(e); if (!p) return;
+  lastPos = p; pendingMove = p;
+  if (!moveRaf) moveRaf = requestAnimationFrame(() => { moveRaf = 0; if (pendingMove) { ctlSend({ t: 'm', x: pendingMove.x, y: pendingMove.y }); pendingMove = null; } });
+});
+rdStage.addEventListener('mousedown', (e) => {
+  if (!rd.controlling) return;
+  e.preventDefault(); rdIme.focus({ preventScroll: true });
+  const p = toNorm(e); if (!p || e.button > 2) return;
+  lastPos = p; pressed.add(e.button); ctlSend({ t: 'd', b: e.button, x: p.x, y: p.y });
+});
+window.addEventListener('mouseup', (e) => {
+  if (!rd.controlling || !pressed.has(e.button)) return;
+  pressed.delete(e.button);
+  const p = toNorm(e, true) || lastPos; lastPos = p;
+  ctlSend({ t: 'u', b: e.button, x: p.x, y: p.y });
+});
+rdStage.addEventListener('contextmenu', (e) => { if (rd.controlling) e.preventDefault(); });
+rdStage.addEventListener('wheel', (e) => {
+  if (!rd.controlling) return;
+  e.preventDefault();
+  const p = toNorm(e) || lastPos;
+  ctlSend({ t: 'w', x: p.x, y: p.y, dx: e.deltaX, dy: e.deltaY, dm: e.deltaMode });
+}, { passive: false });
+const MOD_KEYS = ['Control', 'Shift', 'Alt', 'Meta', 'AltGraph', 'OS', 'Process', 'Dead'];
+rdIme.addEventListener('keydown', (e) => {
+  if (!rd.controlling) return;
+  if (e.isComposing || e.keyCode === 229 || MOD_KEYS.includes(e.key)) return;
+  e.preventDefault();
+  const altGr = typeof e.getModifierState === 'function' && e.getModifierState('AltGraph');
+  const printable = [...e.key].length === 1;
+  if (printable && ((!e.ctrlKey && !e.metaKey && !e.altKey) || altGr)) { ctlSend({ t: 's', s: e.key }); return; }
+  ctlSend({ t: 'k', c: e.code, m: { c: e.ctrlKey, s: e.shiftKey, a: e.altKey, m: e.metaKey } });
+});
+rdIme.addEventListener('compositionend', (e) => { if (rd.controlling && e.data) ctlSend({ t: 's', s: e.data }); rdIme.value = ''; });
+let rdComposing = false;
+rdIme.addEventListener('compositionstart', () => { rdComposing = true; });
+rdIme.addEventListener('compositionend', () => { rdComposing = false; });
+rdIme.addEventListener('input', () => { if (!rdComposing) rdIme.value = ''; });
+
+/* ---- 操作の受け付け(見られている側) ---- */
+function rdOnInput(data) {
+  if (!DESK || !rd.granted || !rd.sharing || typeof data !== 'string') return;
+  let e; try { e = JSON.parse(data); } catch (_) { return; }
+  if (!e || typeof e !== 'object') return;
+  if (e.t === 'k') e.swap = (rd.peerOs && rd.peerOs !== DESK.platform) ? (DESK.platform === 'darwin' ? 'c2m' : (rd.peerOs === 'darwin' ? 'm2c' : null)) : null;
+  DESK.input(e);
+}
+
+/* ---- 制御メッセージ ---- */
+function rdOnControl(m) {
+  if (!DESK || !m) return;
+  switch (m.k) {
+    case 'hello': rd.peerDesk = !!m.desk; rd.peerOs = typeof m.os === 'string' ? m.os.slice(0, 16) : null; rdRefresh(); break;
+    case 'rd-share': if (rd.peerDesk) rdOnShare(m); break;
+    case 'rd-ctl-req': if (rd.peerDesk) rdOnCtlReq(); break;
+    case 'rd-ctl-res': if (rd.peerDesk) rdOnCtlRes(m); break;
+    case 'rd-ctl-stop': if (rd.peerDesk && rd.granted) rdRevokeLocal(false); break;
+    case 'rd-ctl-revoked': if (rd.peerDesk && (rd.controlling || rd.requesting)) { rdStopControlling(false); rdViewUI('相手が操作を終了しました。'); } break;
+  }
+}
+function rdReset() {
+  if (!DESK) return;
+  try { if (rd.track) rd.track.stop(); } catch (_) {}
+  Object.assign(rd, { peerDesk: false, peerOs: null, sharing: false, track: null, granted: false, asking: false, peerSharing: false, viewing: false, requesting: false, controlling: false });
+  pressed.clear(); vTrans = null; ctl = null;
+  $('rd-view').hidden = true; $('rd-video').srcObject = null; $('view-chat').classList.remove('rd-open');
+  const d = $('rd-dialog'); if (d.open) d.close();
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  try { DESK.revokeControl(); DESK.setIndicator(null); } catch (_) {}
+  rdRefresh();
+}
+
+if (DESK) {
+  $('rd-share-btn').hidden = false; $('rd-view-btn').hidden = false;
+  $('rd-share-btn').addEventListener('click', () => { if (rd.sharing) rdStopShare(true); else rdOpenPicker(); });
+  $('rd-view-btn').addEventListener('click', rdOpenView);
+  $('rd-dialog-close').addEventListener('click', () => $('rd-dialog').close());
+  $('perm-screen-btn').addEventListener('click', () => rdPermAction('screen'));
+  $('perm-ax-btn').addEventListener('click', () => rdPermAction('accessibility'));
+  $('perm-recheck').addEventListener('click', () => DESK.caps().then(rdRenderPerm).catch(() => {}));
+  $('rd-ctl').addEventListener('click', () => { if (rd.controlling) rdStopControlling(true); else rdStartControl(); });
+  $('rd-close').addEventListener('click', () => rdCloseView());
+  $('rd-full').addEventListener('click', () => {
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    else $('rd-view').requestFullscreen().catch(() => {});
+  });
+  DESK.onStopRequest(rdOnStopRequest);
+  rdRefresh();
+}
+
+resetWizard();
+})();
+</script>
+</body>
+</html>
