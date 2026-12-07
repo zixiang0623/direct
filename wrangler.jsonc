@@ -1,1 +1,12 @@
-{"$schema":"node_modules/wrangler/config-schema.json","compatibility_date":"2025-09-01","main":"src/worker.js","name":"direct","observability":{"enabled":true},"rules":[{"globs":["**/*.html"],"type":"Text"}]}
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "direct",
+  "main": "src/worker.js",
+  "compatibility_date": "2025-09-01",
+  "observability": { "enabled": true },
+  "rules": [{ "globs": ["**/*.html"], "type": "Text" }],
+  "durable_objects": {
+    "bindings": [{ "name": "ROOMS", "class_name": "Room" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }]
+}

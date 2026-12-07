@@ -128,15 +128,20 @@ h1 { margin: 0; font-size: 2rem; line-height: 1.2; letter-spacing: -0.02em; font
 .step[data-done="true"] .step-no { background: var(--accent); color: var(--accent-ink); }
 .step h2 { margin: 0 0 4px; font-size: 1rem; font-weight: 600; }
 .step p { margin: 0 0 12px; color: var(--muted); font-size: 0.875rem; }
-.code {
-  display: block; width: 100%; min-height: 96px; margin: 0 0 10px; padding: 10px 12px;
-  border: 1px solid var(--line-strong); border-radius: var(--r-s); background: var(--surface);
-  font-family: var(--font-mono); font-size: 0.75rem; line-height: 1.5; word-break: break-all; resize: vertical;
+.pair-code {
+  display: block; margin: 0 0 12px; padding: 14px 16px; border: 1px solid var(--line-strong); border-radius: var(--r-s); background: var(--bg);
+  font-family: var(--font-mono); font-size: clamp(1.5rem, 8vw, 2rem); font-weight: 600; letter-spacing: 0.14em; line-height: 1.2; text-align: center; user-select: all;
+}
+.pair-input {
+  display: block; width: 100%; margin: 0 0 12px; padding: 12px 14px; border: 1px solid var(--line-strong); border-radius: var(--r-s); background: var(--surface);
+  font-family: var(--font-mono); font-size: clamp(1.25rem, 6.5vw, 1.625rem); font-weight: 600; letter-spacing: 0.14em; text-align: center; text-transform: uppercase;
   transition: border-color 140ms;
 }
-.code:read-only { background: var(--bg); }
-.code::placeholder { color: var(--muted); opacity: 0.8; }
-.code[aria-invalid="true"] { border-color: var(--danger); }
+.pair-input::placeholder { color: var(--muted); opacity: 0.55; font-weight: 400; }
+.pair-input:focus-visible { outline-offset: 0; border-color: var(--focus); }
+.pair-input[aria-invalid="true"] { border-color: var(--danger); }
+.pair-input:disabled { background: var(--bg); color: var(--muted); }
+.status { margin: 10px 0 0; color: var(--muted); font-size: 0.875rem; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .err { margin: 10px 0 0; color: var(--danger); font-size: 0.875rem; }
 .foot { margin: 24px 0 0; color: var(--muted); font-size: 0.8125rem; max-width: 52ch; }
@@ -220,7 +225,7 @@ h1 { margin: 0; font-size: 2rem; line-height: 1.2; letter-spacing: -0.02em; font
 <main id="view-connect">
   <header>
     <div class="brand"><h1>直通</h1></div>
-    <p class="lead">サーバーを通さず、2台のブラウザを直接つないでチャットとファイルを送り合います。</p>
+    <p class="lead">8文字のペアリングコードだけで、2台のブラウザを直接つないでチャットとファイルを送り合います。</p>
   </header>
 
   <div class="link-fig" id="fig" data-state="idle">
@@ -248,27 +253,15 @@ h1 { margin: 0; font-size: 2rem; line-height: 1.2; letter-spacing: -0.02em; font
       <li class="step" id="h-step1">
         <span class="step-no">1</span>
         <div>
-          <h2>招待コードを作って相手に送る</h2>
-          <p>メールやメッセージアプリなど、送れるものなら何でも使えます。</p>
-          <textarea class="code" id="h-offer" readonly rows="4" aria-label="招待コード" placeholder="ここに招待コードが表示されます" hidden></textarea>
+          <h2>ペアリングコードを作って相手に伝える</h2>
+          <p>8文字のコードです。口頭でもメッセージでも、伝えられればOK。相手が入力すると自動でつながります。</p>
+          <output class="pair-code" id="h-code" aria-label="ペアリングコード" hidden></output>
           <div class="actions">
             <button class="btn primary" id="h-create" type="button">コードを作る</button>
             <button class="btn" id="h-copy" type="button" hidden><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg><span>コピー</span></button>
           </div>
+          <p class="status" id="h-status" role="status" hidden></p>
           <p class="err" id="h-err1" role="alert" hidden></p>
-        </div>
-      </li>
-      <li class="step" id="h-step2" data-locked="true">
-        <span class="step-no">2</span>
-        <div>
-          <h2>相手から届いた応答コードを貼る</h2>
-          <p>貼り付けて「接続する」を押すと、つながります。</p>
-          <textarea class="code" id="h-answer" rows="4" aria-label="応答コード" placeholder="相手の応答コードを貼り付け" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
-          <div class="actions">
-            <button class="btn" id="h-paste" type="button"><svg class="icon" aria-hidden="true"><use href="#i-paste"/></svg><span>貼り付け</span></button>
-            <button class="btn primary" id="h-connect" type="button" disabled>接続する</button>
-          </div>
-          <p class="err" id="h-err2" role="alert" hidden></p>
         </div>
       </li>
     </ol>
@@ -280,31 +273,21 @@ h1 { margin: 0; font-size: 2rem; line-height: 1.2; letter-spacing: -0.02em; font
       <li class="step" id="g-step1">
         <span class="step-no">1</span>
         <div>
-          <h2>相手から届いた招待コードを貼る</h2>
-          <p>貼り付けて「応答コードを作る」を押してください。</p>
-          <textarea class="code" id="g-offer" rows="4" aria-label="招待コード" placeholder="相手の招待コードを貼り付け" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
+          <h2>相手のペアリングコードを入力する</h2>
+          <p>相手の画面に表示されている8文字を入力して「接続する」を押すと、自動でつながります。</p>
+          <input class="pair-input" id="g-code" type="text" inputmode="text" maxlength="9" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="XXXX-XXXX" aria-label="ペアリングコード">
           <div class="actions">
             <button class="btn" id="g-paste" type="button"><svg class="icon" aria-hidden="true"><use href="#i-paste"/></svg><span>貼り付け</span></button>
-            <button class="btn primary" id="g-create" type="button" disabled>応答コードを作る</button>
+            <button class="btn primary" id="g-create" type="button" disabled>接続する</button>
           </div>
+          <p class="status" id="g-status" role="status" hidden></p>
           <p class="err" id="g-err1" role="alert" hidden></p>
-        </div>
-      </li>
-      <li class="step" id="g-step2" data-locked="true">
-        <span class="step-no">2</span>
-        <div>
-          <h2>応答コードを相手に送り返す</h2>
-          <p>相手がこのコードを貼って「接続する」を押すと、自動でつながります。</p>
-          <textarea class="code" id="g-answer" readonly rows="4" aria-label="応答コード" placeholder="ここに応答コードが表示されます"></textarea>
-          <div class="actions">
-            <button class="btn" id="g-copy" type="button" disabled><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg><span>コピー</span></button>
-          </div>
         </div>
       </li>
     </ol>
   </section>
 
-  <p class="foot">コードにはIPアドレスが含まれます。信頼できる相手にだけ送ってください。通信は暗号化され、データはサーバーに保存されません。会社などの厳しいネットワークでは、つながらないことがあります。</p>
+  <p class="foot">ペアリングコードは10分間・1回だけ使えます。つなぐ手続きにだけ当サーバーを使い、チャットやファイルはサーバーを通らず端末同士で直接やり取りされます(暗号化されます)。会社などの厳しいネットワークでは、つながらないことがあります。</p>
 </main>
 
 <!-- ============ チャット画面 ============ -->
@@ -338,7 +321,8 @@ h1 { margin: 0; font-size: 2rem; line-height: 1.2; letter-spacing: -0.02em; font
 /* ================= 設定 ================= */
 const ICE_SERVERS = [
   { urls: 'stun:stun.l.google.com:19302' },
-  { urls: 'stun:stun1.l.google.com:19302' }
+  { urls: 'stun:stun1.l.google.com:19302' },
+  { urls: 'stun:stun.cloudflare.com:3478' }
 ];
 const CHUNK = 16 * 1024;            // 1パケット(相互運用の安全値)
 const READ_SLICE = 256 * 1024;      // ファイルを読む単位
@@ -365,45 +349,6 @@ const fmtSize = (n) => {
   return (n >= 100 ? n.toFixed(0) : n.toFixed(1)) + ' ' + u[i];
 };
 
-/* ================= コードの符号化(SDP → 短い文字列) ================= */
-const b64u = {
-  enc(bytes) {
-    let s = ''; const C = 0x8000;
-    for (let i = 0; i < bytes.length; i += C) s += String.fromCharCode.apply(null, bytes.subarray(i, i + C));
-    return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  },
-  dec(str) {
-    str = str.replace(/-/g, '+').replace(/_/g, '/');
-    while (str.length % 4) str += '=';
-    const bin = atob(str); const out = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-    return out;
-  }
-};
-async function pipe(bytes, stream) {
-  const w = stream.writable.getWriter(); w.write(bytes); w.close();
-  return new Uint8Array(await new Response(stream.readable).arrayBuffer());
-}
-async function encodeSignal(kind, sdp) {
-  const raw = new TextEncoder().encode(JSON.stringify({ k: kind, s: sdp }));
-  if (typeof CompressionStream === 'function') {
-    try { return 'CK1z.' + b64u.enc(await pipe(raw, new CompressionStream('deflate-raw'))); } catch (_) { /* 非圧縮へ */ }
-  }
-  return 'CK1r.' + b64u.enc(raw);
-}
-async function decodeSignal(text) {
-  const m = /CK1([zr])\.([A-Za-z0-9_-]+)/.exec(text.replace(/\s+/g, ''));
-  if (!m) throw new Error('format');
-  let bytes = b64u.dec(m[2]);
-  if (m[1] === 'z') {
-    if (typeof DecompressionStream !== 'function') throw new Error('unsupported');
-    bytes = await pipe(bytes, new DecompressionStream('deflate-raw'));
-  }
-  const obj = JSON.parse(new TextDecoder().decode(bytes));
-  if (!obj || typeof obj.s !== 'string' || (obj.k !== 'o' && obj.k !== 'a')) throw new Error('format');
-  return obj;
-}
-
 /* ================= セッション ================= */
 let pc = null, dc = null, role = null;
 let inChat = false, lostTimer = null, pingTimer = null, objectUrls = [];
@@ -425,6 +370,7 @@ function gatherComplete(conn, timeout = 7000) {
 }
 
 function teardown() {
+  closeSignal();
   clearTimeout(lostTimer); clearInterval(pingTimer);
   lostTimer = pingTimer = null;
   const oldDc = dc, oldPc = pc;
@@ -450,9 +396,9 @@ function onPeerState(conn) {
   } else if (s === 'disconnected') {
     if (inChat) { setHead(false, '接続が不安定です'); }
     clearTimeout(lostTimer);
-    lostTimer = setTimeout(() => lost('接続が切れました。もう一度コードを交換してつなぎ直してください。'), 10000);
+    lostTimer = setTimeout(() => lost('接続が切れました。もう一度ペアリングコードを作ってつなぎ直してください。'), 10000);
   } else if (s === 'failed') {
-    lost(inChat ? '接続が切れました。もう一度コードを交換してつなぎ直してください。'
+    lost(inChat ? '接続が切れました。もう一度ペアリングコードを作ってつなぎ直してください。'
                 : 'つながりませんでした。ネットワークが厳しい可能性があります。別の回線で試すか、コードを作り直してください。');
   } else if (s === 'closed' && inChat) {
     lost('接続が閉じられました。');
@@ -562,27 +508,19 @@ for (const k of Object.keys(tabs)) {
 }
 
 function showErr(id, text) { const p = $(id); p.textContent = text || ''; p.hidden = !text; }
-function lock(stepId, locked) { $(stepId).dataset.locked = locked; }
 function doneStep(stepId, done) { $(stepId).dataset.done = done; }
+
+function setStatus(id, text) { const p = $(id); p.textContent = text || ''; p.hidden = !text; }
 
 function resetWizard() {
   setFig('idle');
-  $('h-offer').value = ''; $('h-offer').hidden = true; $('h-copy').hidden = true;
+  $('h-code').hidden = true; $('h-code').textContent = ''; $('h-copy').hidden = true;
   $('h-create').textContent = 'コードを作る'; $('h-create').disabled = false; $('h-create').removeAttribute('aria-busy');
-  $('h-answer').value = ''; $('h-answer').removeAttribute('aria-invalid');
-  $('h-connect').disabled = true; lock('h-step2', true); doneStep('h-step1', false); doneStep('h-step2', false);
-  showErr('h-err1'); showErr('h-err2');
-  $('g-offer').value = ''; $('g-offer').removeAttribute('aria-invalid');
-  $('g-answer').value = ''; $('g-copy').disabled = true; $('g-create').disabled = true; $('g-create').textContent = '応答コードを作る';
-  $('g-create').removeAttribute('aria-busy');
-  lock('g-step2', true); doneStep('g-step1', false); doneStep('g-step2', false); showErr('g-err1');
-  setCopyLabel($('h-copy'), false); setCopyLabel($('g-copy'), false);
-}
-
-function explainError(e, expected) {
-  if (e && e.message === 'unsupported') return 'このブラウザは圧縮コードの展開に対応していません。最新のブラウザで開いてください。';
-  if (e && e.message === 'format') return 'コードを読み取れません。最後まで貼り付けられているか確認してください。';
-  return 'コードが正しくないか、期限が切れています。相手にコードを作り直してもらってください。';
+  doneStep('h-step1', false); showErr('h-err1'); setStatus('h-status');
+  $('g-code').value = ''; $('g-code').disabled = false; $('g-code').removeAttribute('aria-invalid');
+  $('g-create').disabled = true; $('g-create').textContent = '接続する'; $('g-create').removeAttribute('aria-busy');
+  doneStep('g-step1', false); showErr('g-err1'); setStatus('g-status');
+  setCopyLabel($('h-copy'), false);
 }
 
 /* コピー / 貼り付け */
@@ -592,96 +530,165 @@ function setCopyLabel(btn, copied) {
   use.setAttribute('href', copied ? '#i-check' : '#i-copy');
   btn.classList.toggle('done', copied);
 }
-async function copyFrom(area, btn) {
-  const text = area.value; if (!text) return;
+async function copyText(text, btn) {
+  if (!text) return;
   let ok = false;
   try { await navigator.clipboard.writeText(text); ok = true; } catch (_) {
-    try { area.removeAttribute('readonly'); area.select(); area.setSelectionRange(0, text.length); ok = document.execCommand('copy'); area.setAttribute('readonly', ''); } catch (__) {}
+    try {
+      const ta = document.createElement('textarea'); ta.value = text; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;opacity:0';
+      document.body.appendChild(ta); ta.select(); ok = document.execCommand('copy'); ta.remove();
+    } catch (__) {}
   }
   if (ok) { setCopyLabel(btn, true); setTimeout(() => setCopyLabel(btn, false), 1800); }
 }
-async function pasteInto(area) {
-  try {
-    const t = await navigator.clipboard.readText();
-    area.value = t; area.dispatchEvent(new Event('input', { bubbles: true }));
-  } catch (_) { area.focus(); }
+
+/* ================= ペアリング(サーバー経由) ================= */
+const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 0 O 1 I は使わない
+const CONNECT_TIMEOUT = 25000;
+let sig = null, sigPing = null, sigDone = false, connectTimer = null;
+
+const formatCode = (c) => c.slice(0, 4) + '-' + c.slice(4, 8);
+function cleanCode(v) {
+  return v.toUpperCase().split('').filter((ch) => ALPHABET.includes(ch)).join('').slice(0, 8);
+}
+
+function closeSignal() {
+  clearInterval(sigPing); sigPing = null; clearTimeout(connectTimer); connectTimer = null;
+  const w = sig; sig = null;
+  if (w) { w.onopen = w.onmessage = w.onclose = w.onerror = null; try { w.close(1000); } catch (_) {} }
+}
+
+function openSignal(path, handlers) {
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const w = new WebSocket(proto + '//' + location.host + path);
+  sig = w; sigDone = false;
+  w.onopen = () => { sigPing = setInterval(() => { try { w.send('ping'); } catch (_) {} }, 25000); handlers.open && handlers.open(); };
+  w.onmessage = (e) => {
+    if (w !== sig || typeof e.data !== 'string' || e.data === 'pong') return;
+    let m; try { m = JSON.parse(e.data); } catch (_) { return; }
+    handlers.message(m);
+  };
+  w.onclose = () => { if (w === sig) { sig = null; clearInterval(sigPing); if (!sigDone) handlers.drop(); } };
+  w.onerror = () => {};
+  return w;
+}
+
+function armConnectTimer(fail) {
+  clearTimeout(connectTimer);
+  connectTimer = setTimeout(() => { if (pc && !inChat) fail(); }, CONNECT_TIMEOUT);
 }
 
 /* --- 招待する側 --- */
 $('h-create').addEventListener('click', async () => {
   const btn = $('h-create');
-  showErr('h-err1'); btn.disabled = true; btn.setAttribute('aria-busy', 'true'); btn.textContent = '作成中…';
+  showErr('h-err1'); setStatus('h-status'); btn.disabled = true; btn.setAttribute('aria-busy', 'true'); btn.textContent = '作成中…';
+  $('h-code').hidden = true; $('h-copy').hidden = true; doneStep('h-step1', false);
+  teardown(); role = 'host';
+  const failHost = (text) => {
+    teardown(); setFig('idle'); $('h-code').hidden = true; $('h-copy').hidden = true; doneStep('h-step1', false);
+    setStatus('h-status'); showErr('h-err1', text);
+    btn.textContent = 'コードを作る'; btn.disabled = false; btn.removeAttribute('aria-busy');
+  };
   try {
-    teardown(); role = 'host';
     pc = newPeer(); dc = pc.createDataChannel('chokutsu', { ordered: true }); bindChannel(dc);
-    await pc.setLocalDescription(await pc.createOffer());
-    await gatherComplete(pc);
-    const code = await encodeSignal('o', pc.localDescription.sdp);
-    $('h-offer').value = code; $('h-offer').hidden = false; $('h-copy').hidden = false;
-    doneStep('h-step1', true); lock('h-step2', false); setFig('waiting');
-    btn.textContent = 'コードを作り直す';
+    // コードが届く前から offer を用意しておく(相手がすぐ入力しても待たせない)
+    const conn = pc;
+    const offerReady = (async () => {
+      await conn.setLocalDescription(await conn.createOffer());
+      await gatherComplete(conn);
+      return conn.localDescription.sdp;
+    })();
+    offerReady.catch(() => {});
+    openSignal('/api/host', {
+      async message(m) {
+        if (conn !== pc) return;
+        if (m.t === 'ready') {
+          $('h-code').textContent = formatCode(m.code); $('h-code').hidden = false; $('h-copy').hidden = false;
+          doneStep('h-step1', true); setFig('waiting');
+          setStatus('h-status', '相手がコードを入力するのを待っています…(10分間有効)');
+          btn.textContent = 'コードを作り直す'; btn.disabled = false; btn.removeAttribute('aria-busy');
+          try { const sdp = await offerReady; if (conn === pc && sig) sig.send(JSON.stringify({ t: 'offer', sdp })); } catch (_) { failHost('接続の準備ができませんでした。ブラウザがWebRTCに対応しているか確認してください。'); }
+        } else if (m.t === 'guest') {
+          setFig('working'); setStatus('h-status', '相手が参加しました。つないでいます…');
+        } else if (m.t === 'guestleft') {
+          setFig('waiting'); setStatus('h-status', '相手が離れました。もう一度コードを入力してもらえます。');
+        } else if (m.t === 'answer') {
+          sigDone = true; setFig('working');
+          try {
+            await conn.setRemoteDescription({ type: 'answer', sdp: m.sdp });
+            armConnectTimer(() => failHost('つながりませんでした。ネットワークが厳しい可能性があります。別の回線で試すか、コードを作り直してください。'));
+          } catch (_) { failHost('相手の情報を読み取れませんでした。コードを作り直してください。'); }
+        } else if (m.t === 'error') {
+          failHost(m.e === 'expired' ? 'コードの有効期限が切れました。作り直してください。' : 'コードを作れませんでした。もう一度お試しください。');
+        }
+      },
+      drop() { if (!inChat) failHost('サーバーとの接続が切れました。もう一度コードを作ってください。'); }
+    });
   } catch (e) {
-    showErr('h-err1', 'コードを作れませんでした。ブラウザがWebRTCに対応しているか確認してください。');
-    btn.textContent = 'コードを作る';
-  } finally { btn.disabled = false; btn.removeAttribute('aria-busy'); }
-});
-$('h-copy').addEventListener('click', () => copyFrom($('h-offer'), $('h-copy')));
-$('h-paste').addEventListener('click', () => pasteInto($('h-answer')));
-$('h-answer').addEventListener('input', () => {
-  $('h-connect').disabled = !$('h-answer').value.trim();
-  $('h-answer').removeAttribute('aria-invalid'); showErr('h-err2');
-});
-$('h-connect').addEventListener('click', async () => {
-  const btn = $('h-connect');
-  showErr('h-err2'); btn.disabled = true; btn.setAttribute('aria-busy', 'true'); btn.textContent = '接続中…';
-  try {
-    const sig = await decodeSignal($('h-answer').value);
-    if (sig.k === 'o') throw Object.assign(new Error('kind'), { kind: 'offer' });
-    if (!pc || role !== 'host') throw Object.assign(new Error('kind'), { kind: 'nosession' });
-    setFig('working');
-    await pc.setRemoteDescription({ type: 'answer', sdp: sig.s });
-    doneStep('h-step2', true);
-    // 以降は onopen で画面が切り替わる。長引く場合はエラー表示
-    setTimeout(() => { if (pc && !inChat && role === 'host') { btn.textContent = '接続する'; btn.disabled = false; btn.removeAttribute('aria-busy'); showErr('h-err2', 'まだつながっていません。相手の応答コードが最新か確認してください。'); setFig('waiting'); } }, 25000);
-    return;
-  } catch (e) {
-    $('h-answer').setAttribute('aria-invalid', 'true'); setFig('waiting');
-    if (e.kind === 'offer') showErr('h-err2', 'これは招待コードです。相手が作った「応答コード」を貼ってください。');
-    else if (e.kind === 'nosession') showErr('h-err2', '先に手順1でコードを作ってください。');
-    else showErr('h-err2', explainError(e));
+    failHost('コードを作れませんでした。ブラウザがWebRTCに対応しているか確認してください。');
   }
-  btn.textContent = '接続する'; btn.disabled = !$('h-answer').value.trim(); btn.removeAttribute('aria-busy');
 });
+$('h-copy').addEventListener('click', () => copyText($('h-code').textContent.replace('-', ''), $('h-copy')));
 
 /* --- 参加する側 --- */
-$('g-paste').addEventListener('click', () => pasteInto($('g-offer')));
-$('g-offer').addEventListener('input', () => {
-  $('g-create').disabled = !$('g-offer').value.trim();
-  $('g-offer').removeAttribute('aria-invalid'); showErr('g-err1');
+$('g-paste').addEventListener('click', async () => {
+  try { const t = await navigator.clipboard.readText(); $('g-code').value = cleanCode(t); $('g-code').dispatchEvent(new Event('input', { bubbles: true })); }
+  catch (_) { $('g-code').focus(); }
+});
+$('g-code').addEventListener('input', () => {
+  const c = cleanCode($('g-code').value);
+  $('g-code').value = c.length > 4 ? formatCode(c) : c;
+  $('g-create').disabled = c.length !== 8;
+  $('g-code').removeAttribute('aria-invalid'); showErr('g-err1');
+});
+$('g-code').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.isComposing && !$('g-create').disabled) { e.preventDefault(); $('g-create').click(); }
 });
 $('g-create').addEventListener('click', async () => {
-  const btn = $('g-create');
-  showErr('g-err1'); btn.disabled = true; btn.setAttribute('aria-busy', 'true'); btn.textContent = '作成中…';
+  const btn = $('g-create'), input = $('g-code');
+  const code = cleanCode(input.value);
+  if (code.length !== 8) return;
+  showErr('g-err1'); setStatus('g-status', 'コードを確認しています…');
+  btn.disabled = true; btn.setAttribute('aria-busy', 'true'); btn.textContent = '接続中…'; input.disabled = true;
+  teardown(); role = 'guest'; setFig('working');
+  const failGuest = (text, bad) => {
+    teardown(); setFig('idle'); setStatus('g-status'); showErr('g-err1', text);
+    input.disabled = false; if (bad) input.setAttribute('aria-invalid', 'true');
+    btn.textContent = '接続する'; btn.removeAttribute('aria-busy'); btn.disabled = cleanCode(input.value).length !== 8;
+    if (bad) input.focus();
+  };
   try {
-    const sig = await decodeSignal($('g-offer').value);
-    if (sig.k === 'a') throw Object.assign(new Error('kind'), { kind: 'answer' });
-    teardown(); role = 'guest';
-    pc = newPeer();
+    pc = newPeer(); const conn = pc;
     pc.ondatachannel = (e) => { dc = e.channel; bindChannel(dc); if (dc.readyState === 'open') enterChat(); };
-    await pc.setRemoteDescription({ type: 'offer', sdp: sig.s });
-    await pc.setLocalDescription(await pc.createAnswer());
-    await gatherComplete(pc);
-    $('g-answer').value = await encodeSignal('a', pc.localDescription.sdp);
-    $('g-copy').disabled = false; lock('g-step2', false); doneStep('g-step1', true); setFig('working');
-    btn.textContent = '応答コードを作り直す';
+    openSignal('/api/join/' + code, {
+      async message(m) {
+        if (conn !== pc) return;
+        if (m.t === 'offer') {
+          try {
+            setStatus('g-status', '接続の準備をしています…');
+            await conn.setRemoteDescription({ type: 'offer', sdp: m.sdp });
+            await conn.setLocalDescription(await conn.createAnswer());
+            await gatherComplete(conn);
+            if (conn !== pc || !sig) return;
+            sigDone = true; sig.send(JSON.stringify({ t: 'answer', sdp: conn.localDescription.sdp }));
+            doneStep('g-step1', true); setStatus('g-status', '相手とつないでいます…');
+            armConnectTimer(() => failGuest('つながりませんでした。ネットワークが厳しい可能性があります。別の回線で試してください。'));
+          } catch (_) { failGuest('接続の準備ができませんでした。もう一度お試しください。'); }
+        } else if (m.t === 'error') {
+          sigDone = true;
+          if (m.e === 'nocode') failGuest('このコードは見つかりません。入力を確認するか、相手にコードを作り直してもらってください。', true);
+          else if (m.e === 'used') failGuest('このコードはすでに使われています。相手にコードを作り直してもらってください。', true);
+          else if (m.e === 'hostleft') failGuest('相手が画面を閉じました。もう一度コードを作ってもらってください。', true);
+          else if (m.e === 'expired') failGuest('コードの有効期限が切れました。相手にコードを作り直してもらってください。', true);
+          else failGuest('つながりませんでした。もう一度お試しください。');
+        }
+      },
+      drop() { if (!inChat) failGuest('サーバーとの接続が切れました。もう一度お試しください。'); }
+    });
   } catch (e) {
-    $('g-offer').setAttribute('aria-invalid', 'true'); setFig('idle');
-    if (e.kind === 'answer') showErr('g-err1', 'これは応答コードです。相手が作った「招待コード」を貼ってください。');
-    else showErr('g-err1', explainError(e));
-    btn.textContent = '応答コードを作る';
-  } finally { btn.disabled = !$('g-offer').value.trim(); btn.removeAttribute('aria-busy'); }
+    failGuest('接続の準備ができませんでした。ブラウザがWebRTCに対応しているか確認してください。');
+  }
 });
-$('g-copy').addEventListener('click', () => copyFrom($('g-answer'), $('g-copy')));
 
 /* ================= チャット ================= */
 const log = $('log');
