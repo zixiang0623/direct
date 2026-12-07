@@ -16,3 +16,11 @@ npm start
 ## ビルド
 
 GitHub Actions の「Build App」(`.github/workflows/build-app.yml`)で、Windows の `Chokutsu-<version>-portable.exe` と macOS の `Chokutsu-<version>-x64.dmg` / `-arm64.dmg` を作ります。手動実行するか、`app-v*` のタグを push すると、GitHub Releases に添付されます。
+
+## macOS で「壊れているため開けません」と出たとき
+
+署名・公証をしていないため、ダウンロードしたアプリに付く隔離属性が原因で出ることがあります。ターミナルで次を実行してから開き直してください。
+
+```sh
+xattr -cr /Applications/Chokutsu.app
+```
