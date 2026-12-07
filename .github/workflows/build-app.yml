@@ -8,7 +8,7 @@ on:
 jobs:
   win:
     runs-on: windows-latest
-    defaults: { run: { working-directory: App } }
+    defaults: { run: { working-directory: app } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -16,11 +16,11 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npm run dist:win
       - uses: actions/upload-artifact@v4
-        with: { name: windows, path: App/dist/*.exe }
+        with: { name: windows, path: app/dist/*.exe }
 
   mac:
     runs-on: macos-latest
-    defaults: { run: { working-directory: App } }
+    defaults: { run: { working-directory: app } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -28,7 +28,7 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npm run dist:mac
       - uses: actions/upload-artifact@v4
-        with: { name: macos, path: App/dist/*.dmg }
+        with: { name: macos, path: app/dist/*.dmg }
 
   release:
     needs: [win, mac]

@@ -8,7 +8,7 @@ Electron 製のデスクトップアプリです。ペアリングは Cloudflare
 ## 開発
 
 ```sh
-cd App
+cd app
 npm install
 npm start
 ```
