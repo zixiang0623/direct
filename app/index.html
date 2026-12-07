@@ -781,7 +781,7 @@ $('h-create').addEventListener('click', async () => {
     btn.textContent = 'コードを作る'; btn.disabled = false; btn.removeAttribute('aria-busy');
   };
   try {
-    pc = newPeer(); dc = pc.createDataChannel('chokutsu', { ordered: true }); bindChannel(dc);
+    pc = newPeer(); dc = pc.createDataChannel('chokutsu', { ordered: true }); bindChannel(dc); rdSetupHost();
     // コードが届く前から offer を用意しておく(相手がすぐ入力しても待たせない)
     const conn = pc;
     const offerReady = (async () => {
@@ -850,7 +850,7 @@ $('g-create').addEventListener('click', async () => {
   };
   try {
     pc = newPeer(); const conn = pc;
-    pc.ondatachannel = (e) => { dc = e.channel; bindChannel(dc); if (dc.readyState === 'open') enterChat(); };
+    pc.ondatachannel = (e) => { if (e.channel.label === 'ctl') { rdBindCtl(e.channel); return; } dc = e.channel; bindChannel(dc); if (dc.readyState === 'open') enterChat(); };
     openSignal('/api/join/' + code, {
       async message(m) {
         if (conn !== pc) return;
@@ -858,6 +858,7 @@ $('g-create').addEventListener('click', async () => {
           try {
             setStatus('g-status', '接続の準備をしています…');
             await conn.setRemoteDescription({ type: 'offer', sdp: m.sdp });
+            rdSetupGuest();
             await conn.setLocalDescription(await conn.createAnswer());
             await gatherComplete(conn);
             if (conn !== pc || !sig) return;
