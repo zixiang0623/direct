@@ -21,4 +21,4 @@ npm run dev     # ローカル開発
 npm run deploy  # Cloudflare Workers へデプロイ
 ```
 
-`main` への push で GitHub Actions が自動デプロイします(リポジトリの Secrets に `CLOUDFLARE_API_TOKEN` が必要)。
+`main` への push で Cloudflare Workers の自動デプロイ(Workers Builds)が走ります。
